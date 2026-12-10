@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ~ Copyright 2014-2026 <a href="mailto:asialjim@hotmail.com">Asial Jim</a>
+  ~
+  ~ Licensed under the Apache License, Version 2.0 (the "License");
+  ~ you may not use this file except in compliance with the License.
+  ~ You may obtain a copy of the License at
+  ~
+  ~     http://www.apache.org/licenses/LICENSE-2.0
+  ~
+  ~ Unless required by applicable law or agreed to in writing, software
+  ~ distributed under the License is distributed on an "AS IS" BASIS,
+  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  ~ See the License for the specific language governing permissions and
+  ~ limitations under the License.
+  -->
+
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.asialjim.gateway4j</groupId>
+    <artifactId>gateway4j</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
+
+    <name>AsialJim::Gateway4J</name>
+    <description>动态路由网关库：WebMVC / WebFlux 双栈，路由来源可插拔</description>
+    <url>https://github.com/asialjim/gateway4j</url>
+
+    <licenses>
+        <license>
+            <name>Apache License, Version 2.0</name>
+            <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+        </license>
+    </licenses>
+
+    <developers>
+        <developer>
+            <id>asialjim</id>
+            <name>Asial Jim</name>
+            <email>asialjim@hotmail.com</email>
+        </developer>
+    </developers>
+
+    <modules>
+        <module>gateway4j-core</module>
+        <module>gateway4j-spring-webmvc</module>
+        <module>gateway4j-route-yaml</module>
+    </modules>
+
+    <properties>
+        <!--
+          Java 25 不是随便选的。
+
+          虚拟线程 Java 21 就正式了，但 Java 21 的 synchronized 块会 pin 住载体线程——
+          8 核机器上 8 个线程卡在 synchronized 里，整个应用停摆。
+          JEP 491（Java 24 正式）修了这个问题，所以 WebMVC 栈的阻塞代码可以放心
+          交给虚拟线程跑，cache4j 这类同步库也能直接用。
+
+          Java 25 是 LTS，支持到 2030 年。
+        -->
+        <java.version>25</java.version>
+        <maven.compiler.release>${java.version}</maven.compiler.release>
+
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+
+        <!-- 工作区内的库 -->
+        <standard4j.version>1.0.0-SNAPSHOT</standard4j.version>
+        <util4j.version>1.0.0-SNAPSHOT</util4j.version>
+        <cache4j.version>1.0.0-SNAPSHOT</cache4j.version>
+
+        <!--
+          Spring Cloud 2026.0.0 对应 Spring Boot 4.2.0 + Spring Cloud Gateway 5.1.0。
+          引入这个 BOM 之后，Gateway / Boot 的版本都不用自己写。
+        -->
+        <!--
+          spring-cloud-dependencies:2026.0.0 里定义了 spring-boot.version=4.2.0，
+          但那只是个属性，不是依赖管理——所以 Boot 的 BOM 要自己 import。
+        -->
+        <spring-boot.version>4.2.0</spring-boot.version>
+        <spring-cloud.version>2026.0.0</spring-cloud.version>
+
+        <lombok.version>1.18.42</lombok.version>
+        <junit.version>5.13.4</junit.version>
+        <slf4j.version>2.0.17</slf4j.version>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <!-- Spring Boot BOM：锁定 spring-boot-* / jackson / logback 等的版本 -->
+            <dependency>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-dependencies</artifactId>
+                <version>${spring-boot.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+
+            <!-- Spring Cloud BOM：锁定 spring-cloud-* 的版本 -->
+            <dependency>
+                <groupId>org.springframework.cloud</groupId>
+                <artifactId>spring-cloud-dependencies</artifactId>
+                <version>${spring-cloud.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+
+            <!-- 工作区内的库 -->
+            <dependency>
+                <groupId>com.asialjim</groupId>
+                <artifactId>standard4j</artifactId>
+                <version>${standard4j.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.asialjim.util4j</groupId>
+                <artifactId>util4j-core</artifactId>
+                <version>${util4j.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.asialjim.cache4j</groupId>
+                <artifactId>cache4j-spring-starter-caffeine-redis</artifactId>
+                <version>${cache4j.version}</version>
+            </dependency>
+
+            <!-- 本工程的模块 -->
+            <dependency>
+                <groupId>com.asialjim.gateway4j</groupId>
+                <artifactId>gateway4j-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.asialjim.gateway4j</groupId>
+                <artifactId>gateway4j-spring-webmvc</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.asialjim.gateway4j</groupId>
+                <artifactId>gateway4j-route-yaml</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <version>3.5.4</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-compiler-plugin</artifactId>
+                    <configuration>
+                        <!--
+                          -parameters：@Cacheable(key = "#id") 这类 SpEL 依赖参数名，
+                          不开的话运行时报 "Null key returned"。
+                        -->
+                        <parameters>true</parameters>
+                        <annotationProcessorPaths>
+                            <path>
+                                <groupId>org.projectlombok</groupId>
+                                <artifactId>lombok</artifactId>
+                                <version>${lombok.version}</version>
+                            </path>
+                        </annotationProcessorPaths>
+                    </configuration>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+    </build>
+</project>
