@@ -18,6 +18,7 @@ package com.asialjim.gateway4j.webmvc.handler;
 import com.asialjim.gateway4j.route.CompiledRoute;
 import com.asialjim.gateway4j.route.RouteLoader;
 import com.asialjim.gateway4j.route.RouteSnapshot;
+import com.asialjim.gateway4j.route.RouteSpec;
 import com.asialjim.gateway4j.webmvc.filter.RouteFilterChain;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.gateway.server.mvc.handler.ProxyExchange;
