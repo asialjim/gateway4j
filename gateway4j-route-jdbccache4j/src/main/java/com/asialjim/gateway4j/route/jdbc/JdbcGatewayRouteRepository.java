@@ -34,7 +34,7 @@ public class JdbcGatewayRouteRepository implements GatewayRouteRepository {
 
     private static final String SELECT_ALL = """
             SELECT name, path, service, strip_parts, auth,
-                   request_decrypt, response_encrypt, fallback, route_order, description
+                   request_decrypt, response_encrypt, route_order, description
               FROM gateway_route
              WHERE enabled = 1
              ORDER BY route_order, name
@@ -58,7 +58,6 @@ public class JdbcGatewayRouteRepository implements GatewayRouteRepository {
                 rs.getBoolean("auth"),
                 rs.getBoolean("request_decrypt"),
                 rs.getBoolean("response_encrypt"),
-                rs.getBoolean("fallback"),
                 rs.getInt("route_order"),
                 rs.getString("description")));
 

@@ -62,7 +62,7 @@ class ErrorResponseFormatTest {
                 org.springframework.http.HttpStatus.NOT_FOUND));
 
         assertEquals(
-                "{\"success\":\"false\",\"status\":404,\"code\":\"GW.ROUTE.NOT.FOUND\","
+                "{\"success\":false,\"status\":404,\"code\":\"GW.ROUTE.NOT.FOUND\","
                         + "\"message\":\"没有匹配的路由\",\"data\":null}",
                 body);
         assertEquals(404, statusOf(new ResponseStatusException(
@@ -78,7 +78,7 @@ class ErrorResponseFormatTest {
         String body = bodyOf(e);
 
         assertEquals(
-                "{\"success\":\"false\",\"status\":400,\"code\":\"GW.ENCRYPT.DECRYPT.FAILED\","
+                "{\"success\":false,\"status\":400,\"code\":\"GW.ENCRYPT.DECRYPT.FAILED\","
                         + "\"message\":\"密文格式不对\",\"data\":null}",
                 body);
     }

@@ -61,6 +61,43 @@ public record RouteSnapshot(
         if (routes.size() != compiled.size())
             throw new IllegalArgumentException(
                     "routes 与 compiled 长度不一致: %d vs %d".formatted(routes.size(), compiled.size()));
+
+        /*
+         * 按 order 稳定排序 —— 这里排一次，比每次请求都排便宜得多。
+         *
+         * 为什么必须有：
+         *   WebFlux 栈把 order 交给 SCC（RouteDefinition.setOrder），SCC 会排序；
+         *   WebMVC 栈是 match() 里的线性遍历，没有这一步就完全忽略 order。
+         *   同一份配置在两套栈上匹配到不同路由，是绝不该发生的事。
+         *
+         * 为什么两个 list 要一起排：
+         *   routes 与 compiled 是按下标配对的，只排一个会让它们错位。
+         *   用索引数组排序再重建，保证配对关系不丢。
+         *
+         * 排序是稳定的（List.sort 保证），order 相同的路由保持声明顺序。
+         */
+        if (routes.size() > 1) {
+            // lambda 只能捕获 effectively-final，先把入参转成局部 final 变量
+            final List<RouteSpec> originalRoutes = routes;
+
+            Integer[] indices = new Integer[originalRoutes.size()];
+            for (int i = 0; i < indices.length; i++)
+                indices[i] = i;
+
+            java.util.Arrays.sort(indices,
+                    java.util.Comparator.comparingInt(i -> originalRoutes.get(i).order()));
+
+            List<RouteSpec> sortedRoutes = new java.util.ArrayList<>(originalRoutes.size());
+            List<CompiledRoute> sortedCompiled = new java.util.ArrayList<>(compiled.size());
+
+            for (int i : indices) {
+                sortedRoutes.add(routes.get(i));
+                sortedCompiled.add(compiled.get(i));
+            }
+
+            routes = List.copyOf(sortedRoutes);
+            compiled = List.copyOf(sortedCompiled);
+        }
     }
 
     public static RouteSnapshot empty(String sourceId) {

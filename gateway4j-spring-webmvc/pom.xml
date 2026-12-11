@@ -32,6 +32,24 @@
 
     <dependencies>
 
+        <!--
+          服务发现客户端。
+
+          README 的快速开始写的是 `service: user-service`，RouteSpec.resolvedService()
+          会拼成 `lb://user-service`——没有 LoadBalancer 时这个 scheme 没人认识，
+          请求直接失败。而 spring-cloud-starter-gateway-server-{webmvc,webflux}
+          都不传递它。
+
+          引它不会带来具体实现：spring-cloud-starter-loadbalancer 只含
+          ReactiveLoadBalancer / LoadBalancerClient 的默认实现，真正的服务列表
+          仍由使用方提供（Nacos Discovery / Eureka / 或者自己写 ServiceInstanceListSupplier）。
+        -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-loadbalancer</artifactId>
+        </dependency>
+
+
         <!-- 下游身份头的配置来源（Web4jProperties.Identity） -->
         <dependency>
             <groupId>com.asialjim.web4j</groupId>

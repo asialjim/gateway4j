@@ -169,6 +169,19 @@ GET /api/user/123   → 认证通过 → 转发到 lb://user-service/123
 GET /api/public/x   → 跳过认证 → 转发到 lb://public-service/x
 ```
 
+**`service` 不含 `://` 时按服务发现处理**（自动补 `lb://`）。这条路径需要：
+
+1. `spring-cloud-starter-loadbalancer` —— **`gateway4j` 已经带了**，不用你再引
+2. **一个服务列表来源** —— Nacos Discovery / Eureka / Kubernetes，或者自己实现 `ServiceInstanceListSupplier`
+
+`gateway4j` 只带客户端契约，不替你选注册中心。**没有注册中心时 `lb://` 会失败**，返回：
+
+```json
+{"success":false,"status":500,"code":"GW.ROUTE.LOAD.FAILED","message":"网关处理请求失败","data":null}
+```
+
+不想用服务发现就直接写全 URL：`service: http://user-service:8080`。
+
 ### WebFlux 栈
 
 配置一样，只是依赖换了：
@@ -213,7 +226,7 @@ public class MyRouteSource implements RouteSource {
 
 ## 模块
 
-### 代码模块（7 个）
+### 代码模块（8 个）
 
 | 模块 | 内容 | 依赖 |
 |---|---|---|
@@ -223,7 +236,7 @@ public class MyRouteSource implements RouteSource {
 | `gateway4j-spring-webflux` | `SnapshotRouteDefinitionRepository`、`GatewayFilter` 实现 | core + `spring-cloud-starter-gateway-server-webflux` |
 | `gateway4j-spring-webflux-starter` | WebFlux 自动配置 + 栈冲突检测 | 上一行 |
 | `gateway4j-route-yaml` | `YamlRouteSource` | core |
-| `gateway4j-route-nacos` | `NacosRouteSource` | core + nacos-config |
+| `gateway4j-route-nacos` | `NacosRouteSource` | core + nacos-client |
 | `gateway4j-route-jdbccache4j` | `JdbcCache4jRouteSource` | core + jdbc + **cache4j** |
 
 ### 组合 starter（6 个，纯 pom）

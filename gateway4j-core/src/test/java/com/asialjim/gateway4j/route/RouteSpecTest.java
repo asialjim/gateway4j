@@ -30,7 +30,7 @@ class RouteSpecTest {
     void valid() {
         RouteSpec spec = new RouteSpec(
                 "user-service", "/api/user/**", "user-service",
-                2, true, false, false, false, 10, "用户中心");
+                2, true, false, false, 10, "用户中心");
 
         assertEquals("user-service", spec.name());
         assertEquals("/api/user/**", spec.path());
@@ -52,16 +52,16 @@ class RouteSpecTest {
     @DisplayName("name 为空失败")
     void blankName() {
         assertThrows(NullPointerException.class,
-                () -> new RouteSpec(null, "/a", "svc", 0, false, false, false, false, 0, ""));
+                () -> new RouteSpec(null, "/a", "svc", 0, false, false, false, 0, ""));
         assertThrows(IllegalArgumentException.class,
-                () -> new RouteSpec("  ", "/a", "svc", 0, false, false, false, false, 0, ""));
+                () -> new RouteSpec("  ", "/a", "svc", 0, false, false, false, 0, ""));
     }
 
     @Test
     @DisplayName("path 不以 / 开头失败")
     void pathMustStartWithSlash() {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
-                () -> new RouteSpec("a", "api/user", "svc", 0, false, false, false, false, 0, ""));
+                () -> new RouteSpec("a", "api/user", "svc", 0, false, false, false, 0, ""));
         assertTrue(e.getMessage().contains("/"));
     }
 
@@ -69,13 +69,13 @@ class RouteSpecTest {
     @DisplayName("stripParts 为负失败")
     void negativeStripParts() {
         assertThrows(IllegalArgumentException.class,
-                () -> new RouteSpec("a", "/a", "svc", -1, false, false, false, false, 0, ""));
+                () -> new RouteSpec("a", "/a", "svc", -1, false, false, false, 0, ""));
     }
 
     @Test
     @DisplayName("desc 为 null 时归一成空串")
     void nullDescBecomesEmpty() {
-        RouteSpec spec = new RouteSpec("a", "/a", "svc", 0, false, false, false, false, 0, null);
+        RouteSpec spec = new RouteSpec("a", "/a", "svc", 0, false, false, false, 0, null);
         assertEquals("", spec.desc());
     }
 }

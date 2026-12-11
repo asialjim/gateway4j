@@ -43,7 +43,7 @@ import java.nio.charset.StandardCharsets;
  *
  * <p>而 WebMVC 栈返回的是 {@code standard4j} 的 {@link Result}：
  * <pre>
- * {"success":"false","status":401,"code":"W4J.SESSION.LOGIN.REQUIRED","message":"...","data":null}
+ * {"success":false,"status":401,"code":"W4J.SESSION.LOGIN.REQUIRED","message":"...","data":null}
  * </pre>
  *
  * <p><b>同一个网关产品，两个栈的错误响应格式必须一致</b>——否则使用方从 WebMVC
@@ -122,9 +122,9 @@ public class ErrorHandlingGlobalFilter implements GlobalFilter, Ordered {
      */
     private static byte[] toJson(Result<?> result) {
         String json = """
-                {"success":"%s","status":%d,"code":"%s","message":"%s","data":null}"""
+                {"success":%s,"status":%d,"code":"%s","message":"%s","data":null}"""
                 .formatted(
-                        String.valueOf(result.success()),
+                        result.success(),
                         result.status(),
                         escape(result.code()),
                         escape(result.message()));

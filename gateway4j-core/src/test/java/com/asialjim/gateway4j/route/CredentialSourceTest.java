@@ -73,7 +73,7 @@ class CredentialSourceTest {
     @DisplayName("RouteSpec 不指定凭证来源时用默认值")
     void routeSpecFallsBackToDefaults() {
         RouteSpec spec = new RouteSpec("a", "/a/**", "http://svc",
-                0, true, false, false, false, 0, null);
+                0, true, false, false, 0, null);
 
         assertEquals(CredentialSource.Type.HEADER, spec.credential().type());
         assertEquals("x-web4j-token", spec.credential().tokenKey());
@@ -83,7 +83,7 @@ class CredentialSourceTest {
     @DisplayName("RouteSpec 显式传 null 也不炸")
     void routeSpecToleratesNullCredential() {
         RouteSpec spec = new RouteSpec("a", "/a/**", "http://svc",
-                0, true, false, false, false, 0, null, null);
+                0, true, false, false, 0, null, null);
 
         assertNotNull(spec.credential());
     }
@@ -92,7 +92,7 @@ class CredentialSourceTest {
     @DisplayName("RouteSpec 携带自定义来源")
     void routeSpecCarriesCustomSource() {
         RouteSpec spec = new RouteSpec("a", "/api/admin/**", "http://svc",
-                0, true, false, false, false, 0, null,
+                0, true, false, false, 0, null,
                 CredentialSource.cookie("X-SESSION-ID", "X-CSRF-TOKEN"));
 
         assertEquals(CredentialSource.Type.COOKIE, spec.credential().type());

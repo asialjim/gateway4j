@@ -16,9 +16,9 @@ public record RouteSpec(
         boolean auth,              // 要不要认证
         boolean requestDecrypt,    // 要不要解请求体
         boolean responseEncrypt,   // 要不要加响应体
-        boolean fallback,          // 转发失败是否兜底
         int     order,             // 优先级，小的先匹配
-        String  desc               // 备注
+        String  desc,              // 备注
+        CredentialSource credential // 从哪读凭证
 ) { }
 ```
 
@@ -34,7 +34,6 @@ public record RouteSpec(
 | `requestDecrypt` | `true` → 请求体交给 `RequestDecryptor` | `false` |
 | `responseEncrypt` | `true` → 响应体交给 `ResponseEncryptor` | `false` |
 | `credential` | 这条路由从哪读凭证（Cookie / 头 / Bearer） | `x-web4j-token` 请求头 |
-| `fallback` | 转发失败时是否有兜底响应 | `false` |
 | `order` | 路由匹配优先级，小的先匹配 | `0` |
 | `desc` | 备注，只用于日志和路由表打印 | `""` |
 
@@ -465,18 +464,19 @@ gateway:
       order: 5
       desc: 支付回调（加密报文）
 
-    # 兜底：未匹配的路由（SCC 不匹配时走这里）
+    # 兜底：未匹配的路由
     - name: fallback-404
-      path: /**
+      path: /**              # 匹配一切
       service: fallback-service
       stripParts: 0
       auth: false
-      fallback: true
-      order: 9999
+      order: 9999            # 排在所有业务路由之后
       desc: 兜底
 ```
 
 **`order` 的意义**：`/api/user/**` 和 `/**` 都能匹配 `/api/user/123`。`order` 小的先匹配，所以业务路由的 `order` 必须小于兜底路由。
+
+**兜底不需要专门的开关**——`path: /**` + 最大 `order` 就够了。（早期版本有个 `fallback: true` 字段，但没有任何代码读它，已删除。）
 
 ## 相关文档
 

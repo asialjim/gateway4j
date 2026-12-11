@@ -53,7 +53,7 @@ class TargetUriBuilderTest {
     @DisplayName("拼接 lb:// 服务名")
     void buildWithLb() {
         // /api/user/123 截 2 段 → /123
-        RouteSpec spec = new RouteSpec("u", "/api/**", "user-service", 2, false, false, false, false, 0, "");
+        RouteSpec spec = new RouteSpec("u", "/api/**", "user-service", 2, false, false, false, 0, "");
         URI uri = TargetUriBuilder.build(spec, "/api/user/123", null);
 
         assertEquals("lb://user-service/123", uri.toString());
@@ -62,7 +62,7 @@ class TargetUriBuilderTest {
     @Test
     @DisplayName("拼接 http:// 完整地址")
     void buildWithHttp() {
-        RouteSpec spec = new RouteSpec("u", "/api/**", "http://user.internal:8080", 1, false, false, false, false, 0, "");
+        RouteSpec spec = new RouteSpec("u", "/api/**", "http://user.internal:8080", 1, false, false, false, 0, "");
         URI uri = TargetUriBuilder.build(spec, "/api/user", null);
 
         assertEquals("http://user.internal:8080/user", uri.toString());
@@ -71,7 +71,7 @@ class TargetUriBuilderTest {
     @Test
     @DisplayName("query string 保留")
     void keepQuery() {
-        RouteSpec spec = new RouteSpec("u", "/api/**", "svc", 1, false, false, false, false, 0, "");
+        RouteSpec spec = new RouteSpec("u", "/api/**", "svc", 1, false, false, false, 0, "");
         URI uri = TargetUriBuilder.build(spec, "/api/user", "a=1&b=2");
 
         assertEquals("lb://svc/user?a=1&b=2", uri.toString());
@@ -80,7 +80,7 @@ class TargetUriBuilderTest {
     @Test
     @DisplayName("截断后路径为空时不加多余的 /")
     void emptyRemaining() {
-        RouteSpec spec = new RouteSpec("u", "/api", "svc", 1, false, false, false, false, 0, "");
+        RouteSpec spec = new RouteSpec("u", "/api", "svc", 1, false, false, false, 0, "");
         URI uri = TargetUriBuilder.build(spec, "/api", null);
 
         assertEquals("lb://svc", uri.toString());

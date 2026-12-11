@@ -19,7 +19,6 @@ CREATE TABLE IF NOT EXISTS gateway_route
     auth             TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '是否认证',
     request_decrypt  TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '是否解密请求体',
     response_encrypt TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '是否加密响应体',
-    fallback         TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '转发失败是否有兜底',
     route_order      INT          NOT NULL DEFAULT 0 COMMENT '匹配优先级，小的先匹配',
     description      VARCHAR(256)          DEFAULT NULL COMMENT '备注',
     enabled          TINYINT(1)   NOT NULL DEFAULT 1 COMMENT '关掉后该路由不生效',

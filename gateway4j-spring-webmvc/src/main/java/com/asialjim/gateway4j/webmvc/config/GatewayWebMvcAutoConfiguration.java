@@ -23,6 +23,7 @@ import com.asialjim.gateway4j.route.RouteSourceConflictChecker;
 import com.asialjim.gateway4j.security.Authenticator;
 import com.asialjim.gateway4j.security.CredentialForwardingInjector;
 import com.asialjim.gateway4j.security.IdentityInjector;
+import com.asialjim.gateway4j.webmvc.error.GatewayErrorController;
 import com.asialjim.gateway4j.webmvc.filter.RouteFilterChain;
 import com.asialjim.gateway4j.webmvc.filter.RouteResponseEncryptFilter;
 import com.asialjim.gateway4j.webmvc.handler.DynamicRouteFunction;
@@ -59,7 +60,7 @@ import java.util.List;
  * @author Asial Jim
  */
 @Slf4j
-@AutoConfiguration
+@AutoConfiguration(before = org.springframework.boot.webmvc.autoconfigure.error.ErrorMvcAutoConfiguration.class)
 @ConditionalOnClass(name = "org.springframework.cloud.gateway.server.mvc.handler.ProxyExchange")
 @EnableConfigurationProperties(GatewayWebMvcProperties.class)
 public class GatewayWebMvcAutoConfiguration {
@@ -92,6 +93,19 @@ public class GatewayWebMvcAutoConfiguration {
                 routeSource.sourceId(), loader.current().size(), loader.current().version());
 
         return loader;
+    }
+
+    /**
+     * 错误响应 —— 让 WebMVC 栈的格式与 WebFlux 栈一致。
+     *
+     * <p>没有它时，未匹配路由的 404 走 Boot 的默认错误页，返回
+     * {@code {"timestamp","status","error","path"}}；有它之后返回
+     * {@code standard4j} 的 {@code Result}，与 WebFlux 栈逐字段相同。
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public GatewayErrorController gatewayErrorController() {
+        return new GatewayErrorController();
     }
 
     /**

@@ -121,7 +121,7 @@ public class StandardErrorWebExceptionHandler implements ErrorWebExceptionHandle
      */
     private static byte[] toJson(int status, String code, String message) {
         String json = """
-                {"success":"false","status":%d,"code":"%s","message":"%s","data":null}"""
+                {"success":false,"status":%d,"code":"%s","message":"%s","data":null}"""
                 .formatted(status, escape(code), escape(message));
         return json.getBytes(StandardCharsets.UTF_8);
     }

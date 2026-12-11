@@ -26,6 +26,22 @@ import java.util.Objects;
  * <p><b>构造期校验。</b> 非法路由根本创建不出来，所以 {@code RouteLoader} 不需要
  * "跳过坏路由"的逻辑：坏路由在进入集合之前就已经失败了。
  *
+ * <h2>为什么没有 {@code fallback} 字段</h2>
+ *
+ * <p>早期版本有一个 {@code boolean fallback}，注释写"转发失败时是否有兜底响应"，
+ * 但<b>没有任何代码读它</b>——配了完全没效果，属于静默失败。
+ *
+ * <p>兜底路由用现有能力就能表达，不需要专门的开关：
+ *
+ * <pre>
+ *   - name: fallback-404
+ *     path: /**                  # 匹配一切
+ *     service: fallback-service
+ *     order: 9999                # 排在所有业务路由之后
+ * </pre>
+ *
+ * <p>删掉一个"声明了但不生效"的字段，比留着一个永远为 {@code false} 的开关诚实。
+ *
  * @param name             唯一标识，也是下游 {@code RouteDefinition} / {@code RouterFunction} 的 id
  * @param path             完整路径模式，必须 {@code /} 开头。支持 {@code *} / {@code **} / {@code {var}}
  * @param service          转发目标。不含 {@code ://} 时按服务发现处理（补 {@code lb://}）
@@ -33,7 +49,6 @@ import java.util.Objects;
  * @param auth             是否认证
  * @param requestDecrypt   是否解密请求体
  * @param responseEncrypt  是否加密响应体
- * @param fallback         转发失败时是否有兜底响应
  * @param order            匹配优先级，小的先匹配
  * @param desc             备注，只用于日志
  * @author Asial Jim
@@ -46,7 +61,6 @@ public record RouteSpec(
         boolean auth,
         boolean requestDecrypt,
         boolean responseEncrypt,
-        boolean fallback,
         int order,
         String desc,
         CredentialSource credential
@@ -60,9 +74,9 @@ public record RouteSpec(
      */
     public RouteSpec(String name, String path, String service, int stripParts,
                      boolean auth, boolean requestDecrypt, boolean responseEncrypt,
-                     boolean fallback, int order, String desc) {
+                     int order, String desc) {
         this(name, path, service, stripParts, auth, requestDecrypt, responseEncrypt,
-                fallback, order, desc, CredentialSource.defaults());
+                order, desc, CredentialSource.defaults());
     }
 
     public RouteSpec {
@@ -96,6 +110,6 @@ public record RouteSpec(
      * 构造器便捷入口——只关心必填三项时用。
      */
     public static RouteSpec of(String name, String path, String service) {
-        return new RouteSpec(name, path, service, 0, false, false, false, false, 0, "");
+        return new RouteSpec(name, path, service, 0, false, false, false, 0, "");
     }
 }

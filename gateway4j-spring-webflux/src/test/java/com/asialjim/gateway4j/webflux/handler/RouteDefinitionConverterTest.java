@@ -42,7 +42,7 @@ class RouteDefinitionConverterTest {
     private final RouteDefinitionConverter converter = new RouteDefinitionConverter();
 
     private static RouteSpec spec(String name, String path, String service) {
-        return new RouteSpec(name, path, service, 0, true, false, false, false, 0, null);
+        return new RouteSpec(name, path, service, 0, true, false, false, 0, null);
     }
 
     private static List<String> filterNames(RouteDefinition def) {
@@ -74,7 +74,7 @@ class RouteDefinitionConverterTest {
     @DisplayName("auth=false 时用匿名过滤器，不是不带过滤器")
     void anonymousUsesAnnoFilter() {
         RouteSpec anon = new RouteSpec("a", "/a/**", "http://s",
-                0, false, false, false, false, 0, null);
+                0, false, false, false, 0, null);
 
         /*
          * "不需要认证就什么都不做"是错的：客户端传来的身份头必须抹掉，
@@ -87,7 +87,7 @@ class RouteDefinitionConverterTest {
     @DisplayName("全开时过滤器顺序：auth → decrypt → strip → encrypt")
     void filterOrderIsFixed() {
         RouteSpec full = new RouteSpec("a", "/a/**", "http://s",
-                2, true, true, true, false, 0, null);
+                2, true, true, true, 0, null);
 
         List<String> names = filterNames(converter.convert(snapshot(full)).getFirst());
 
@@ -103,7 +103,7 @@ class RouteDefinitionConverterTest {
     @DisplayName("认证永远排在解密之前 —— 未认证请求不该消耗解密算力")
     void authBeforeDecrypt() {
         RouteSpec withDecrypt = new RouteSpec("a", "/a/**", "http://s",
-                0, true, true, false, false, 0, null);
+                0, true, true, false, 0, null);
 
         List<String> names = filterNames(converter.convert(snapshot(withDecrypt)).getFirst());
 
@@ -122,7 +122,7 @@ class RouteDefinitionConverterTest {
     @DisplayName("StripPrefix 的参数是 stripParts 的字符串形式")
     void stripPrefixCarriesParts() {
         RouteSpec withStrip = new RouteSpec("a", "/a/**", "http://s",
-                3, true, false, false, false, 0, null);
+                3, true, false, false, 0, null);
 
         FilterDefinition strip = converter.convert(snapshot(withStrip)).getFirst()
                 .getFilters().stream()
@@ -155,7 +155,7 @@ class RouteDefinitionConverterTest {
     @DisplayName("order 字段透传")
     void passesOrder() {
         RouteSpec ordered = new RouteSpec("a", "/a/**", "http://s",
-                0, true, false, false, false, 42, null);
+                0, true, false, false, 42, null);
 
         assertEquals(42, converter.convert(snapshot(ordered)).getFirst().getOrder());
     }

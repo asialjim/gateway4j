@@ -43,7 +43,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class SnapshotRouteDefinitionRepositoryTest {
 
     private static RouteSpec spec(String name, String path) {
-        return new RouteSpec(name, path, "http://svc", 0, true, false, false, false, 0, null);
+        return new RouteSpec(name, path, "http://svc", 0, true, false, false, 0, null);
     }
 
     /** 可控的 RouteSource —— 每次 load 返回不同的路由，用来验"读的是当前快照" */

@@ -56,7 +56,6 @@ public class GatewayRouteProperty {
     private boolean responseEncrypt = false;
 
     /** 转发失败是否有兜底 */
-    private boolean fallback = false;
 
     /** 匹配优先级，小的先匹配 */
     private int order = 0;
@@ -121,7 +120,7 @@ public class GatewayRouteProperty {
         return new RouteSpec(
                 this.name, this.path, this.service,
                 this.stripParts, this.auth, this.requestDecrypt, this.responseEncrypt,
-                this.fallback, this.order, this.desc,
+                this.order, this.desc,
                 this.credential == null ? CredentialSource.defaults() : this.credential.toSource());
     }
 }
