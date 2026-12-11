@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ~ Copyright 2014-2026 <a href="mailto:asialjim@hotmail.com">Asial Jim</a>
+  ~
+  ~ Licensed under the Apache License, Version 2.0 (the "License");
+  ~ you may not use this file except in compliance with the License.
+  ~ You may obtain a copy of the License at
+  ~
+  ~     http://www.apache.org/licenses/LICENSE-2.0
+  ~
+  ~ Unless required by applicable law or agreed to in writing, software
+  ~ distributed under the License is distributed on an "AS IS" BASIS,
+  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  ~ See the License for the specific language governing permissions and
+  ~ limitations under the License.
+  -->
+
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.asialjim.gateway4j</groupId>
+        <artifactId>gateway4j</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>gateway4j-route-jdbccache4j</artifactId>
+    <name>AsialJim::Gateway4J::Route::JdbcCache4j</name>
+    <description>从数据库读路由，用 cache4j 两层缓存挡住数据库压力</description>
+
+    <!--
+      ★ 这是整个 gateway4j 里唯一依赖 cache4j 的模块。
+
+      core、spring-webmvc、spring-webflux 都不认识 cache4j ——
+      用 yaml 或 nacos 的项目，classpath 里没有它的影子。
+    -->
+    <dependencies>
+        <dependency>
+            <groupId>com.asialjim.gateway4j</groupId>
+            <artifactId>gateway4j-core</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>com.asialjim.cache4j</groupId>
+            <artifactId>cache4j-spring-starter-caffeine-redis</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-jdbc</artifactId>
+        </dependency>
+
+        <!-- CacheManager / Cache 在 spring-context 里 -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-context</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-autoconfigure</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <version>${lombok.version}</version>
+            <scope>provided</scope>
+        </dependency>
+
+    </dependencies>
+</project>

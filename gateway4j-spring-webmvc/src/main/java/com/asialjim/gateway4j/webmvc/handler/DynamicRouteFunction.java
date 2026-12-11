@@ -92,7 +92,28 @@ public final class DynamicRouteFunction implements RouterFunction<ServerResponse
                     route.name(), path, route.spec().resolvedService(), snapshot.version());
 
         HandlerFunction<ServerResponse> handler = this.filterChain.weave(route.spec(), this.proxyExchange);
+
+        // 把命中的路由塞进 request attribute —— ResponseBodyAdvice 靠它判断
+        // 这条路由要不要加密响应（advice 看不到 RouteSpec，只知道有个请求）
+        if (route.spec().responseEncrypt()) {
+            handler = wrapForAttribute(handler, route.spec());
+        }
+
         return Optional.of(handler);
+    }
+
+    /**
+     * 包一层：在调用真正的 handler 之前，把 {@link RouteSpec} 写进 request attribute。
+     *
+     * <p>只有开了 {@code responseEncrypt} 的路由才包——绝大多数路由不需要这点开销。
+     */
+    private static HandlerFunction<ServerResponse> wrapForAttribute(
+            HandlerFunction<ServerResponse> next, com.asialjim.gateway4j.route.RouteSpec spec) {
+        return request -> {
+            request.servletRequest()
+                   .setAttribute(com.asialjim.gateway4j.webmvc.support.MatchedRouteHolder.ATTRIBUTE, spec);
+            return next.handle(request);
+        };
     }
 
     /**

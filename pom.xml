@@ -47,7 +47,20 @@
     <modules>
         <module>gateway4j-core</module>
         <module>gateway4j-spring-webmvc</module>
+        <module>gateway4j-spring-webmvc-starter</module>
         <module>gateway4j-route-yaml</module>
+        <module>gateway4j-route-nacos</module>
+        <module>gateway4j-route-jdbccache4j</module>
+        <module>gateway4j-spring-webflux</module>
+        <module>gateway4j-spring-webflux-starter</module>
+
+        <!-- 组合 starter（纯 pom 聚合） -->
+        <module>gateway4j-spring-cloud-starter-webmvc-yaml</module>
+        <module>gateway4j-spring-cloud-starter-webmvc-nacos</module>
+        <module>gateway4j-spring-cloud-starter-webmvc-jdbccache4j</module>
+        <module>gateway4j-spring-cloud-starter-webflux-yaml</module>
+        <module>gateway4j-spring-cloud-starter-webflux-nacos</module>
+        <module>gateway4j-spring-cloud-starter-webflux-jdbccache4j</module>
     </modules>
 
     <properties>
@@ -138,7 +151,62 @@
             </dependency>
             <dependency>
                 <groupId>com.asialjim.gateway4j</groupId>
+                <artifactId>gateway4j-spring-webmvc-starter</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.asialjim.gateway4j</groupId>
                 <artifactId>gateway4j-route-yaml</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.asialjim.gateway4j</groupId>
+                <artifactId>gateway4j-route-nacos</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.asialjim.gateway4j</groupId>
+                <artifactId>gateway4j-route-jdbccache4j</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.asialjim.gateway4j</groupId>
+                <artifactId>gateway4j-spring-webflux</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.asialjim.gateway4j</groupId>
+                <artifactId>gateway4j-spring-webflux-starter</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.asialjim.gateway4j</groupId>
+                <artifactId>gateway4j-spring-cloud-starter-webmvc-yaml</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.asialjim.gateway4j</groupId>
+                <artifactId>gateway4j-spring-cloud-starter-webmvc-nacos</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.asialjim.gateway4j</groupId>
+                <artifactId>gateway4j-spring-cloud-starter-webmvc-jdbccache4j</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.asialjim.gateway4j</groupId>
+                <artifactId>gateway4j-spring-cloud-starter-webflux-yaml</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.asialjim.gateway4j</groupId>
+                <artifactId>gateway4j-spring-cloud-starter-webflux-nacos</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.asialjim.gateway4j</groupId>
+                <artifactId>gateway4j-spring-cloud-starter-webflux-jdbccache4j</artifactId>
                 <version>${project.version}</version>
             </dependency>
         </dependencies>

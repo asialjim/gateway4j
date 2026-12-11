@@ -19,9 +19,11 @@ import com.asialjim.gateway4j.encrypt.RequestDecryptor;
 import com.asialjim.gateway4j.encrypt.ResponseEncryptor;
 import com.asialjim.gateway4j.route.RouteLoader;
 import com.asialjim.gateway4j.route.RouteSource;
+import com.asialjim.gateway4j.route.RouteSourceConflictChecker;
 import com.asialjim.gateway4j.security.Authenticator;
 import com.asialjim.gateway4j.security.IdentityInjector;
 import com.asialjim.gateway4j.webmvc.filter.RouteFilterChain;
+import com.asialjim.gateway4j.webmvc.filter.RouteResponseEncryptFilter;
 import com.asialjim.gateway4j.webmvc.handler.DynamicRouteFunction;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -29,8 +31,10 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.cloud.gateway.server.mvc.handler.ProxyExchange;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.Ordered;
 import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.ServerResponse;
 
@@ -66,8 +70,15 @@ public class GatewayWebMvcAutoConfiguration {
      */
     @Bean(destroyMethod = "close")
     @ConditionalOnMissingBean
-    public RouteLoader routeLoader(RouteSource routeSource,
+    public RouteLoader routeLoader(RouteSourceConflictChecker conflictChecker,
                                    GatewayWebMvcProperties properties) {
+        // 通过 checker 拿 RouteSource，而不是直接注入 RouteSource。
+        //
+        // 直接注入 List<RouteSource> / RouteSource 时，Spring 会在"有多个候选 Bean"时
+        // 报 "expected single matching bean"，那个错误指向本方法的参数，使用者要自己
+        // 推断"我是不是多引了一个介质 starter"。走 checker 就能给出明确的信息。
+        RouteSource routeSource = conflictChecker.resolved();
+
         RouteLoader loader = new RouteLoader(
                 routeSource,
                 com.asialjim.gateway4j.route.RouteValidator.standard(),
@@ -114,6 +125,33 @@ public class GatewayWebMvcAutoConfiguration {
      * <p>Spring MVC 的 {@code RouterFunctionMapping} 会在启动时把它注册进 handler 映射表，
      * 之后每次请求都会调 {@code route()}——这就是热更新能生效的原因。
      */
+    /**
+     * 响应加密过滤器。
+     *
+     * <p>用 Servlet Filter 而不是 {@code ResponseBodyAdvice} 或
+     * {@code HandlerFilterFunction}——原因见 {@link RouteResponseEncryptFilter} 的类注释。
+     *
+     * <p>用 {@code FilterRegistrationBean} 注册并设 order：必须在 DispatcherServlet
+     * <b>之前</b>（Filter 天然如此），且要在其它业务 Filter 之后（这样它包住完整的处理链）。
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public FilterRegistrationBean<RouteResponseEncryptFilter> routeResponseEncryptFilter(
+            ObjectProvider<ResponseEncryptor> encryptors) {
+        List<ResponseEncryptor> list = encryptors.orderedStream().toList();
+
+        FilterRegistrationBean<RouteResponseEncryptFilter> registration =
+                new FilterRegistrationBean<>(new RouteResponseEncryptFilter(list));
+        registration.addUrlPatterns("/*");
+        registration.setOrder(Ordered.LOWEST_PRECEDENCE - 100);
+        registration.setName("gateway4jResponseEncrypt");
+
+        if (!list.isEmpty())
+            log.debug("[gateway]-装配-响应加密过滤器 encryptors={}", list.size());
+
+        return registration;
+    }
+
     @Bean
     @ConditionalOnMissingBean(name = "dynamicRouteFunction")
     public RouterFunction<ServerResponse> dynamicRouteFunction(RouteLoader routeLoader,

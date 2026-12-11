@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ~ Copyright 2014-2026 <a href="mailto:asialjim@hotmail.com">Asial Jim</a>
+  ~
+  ~ Licensed under the Apache License, Version 2.0 (the "License");
+  ~ you may not use this file except in compliance with the License.
+  ~ You may obtain a copy of the License at
+  ~
+  ~     http://www.apache.org/licenses/LICENSE-2.0
+  ~
+  ~ Unless required by applicable law or agreed to in writing, software
+  ~ distributed under the License is distributed on an "AS IS" BASIS,
+  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  ~ See the License for the specific language governing permissions and
+  ~ limitations under the License.
+  -->
+
+<!--
+  组合 starter：webflux 栈 + jdbccache4j 介质。
+
+  只有 pom，没有代码——作用是让使用方一行依赖搞定，而不是记「栈 + 介质」两个 artifact。
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.asialjim.gateway4j</groupId>
+        <artifactId>gateway4j</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>gateway4j-spring-cloud-starter-webflux-jdbccache4j</artifactId>
+    <name>AsialJim::Gateway4J::Starter::webflux::jdbccache4j</name>
+    <description>webflux 栈 + jdbccache4j 介质的一行引入</description>
+
+    <dependencies>
+        <!--suppress VulnerableLibrariesLocal -->
+        <dependency>
+            <groupId>com.asialjim.gateway4j</groupId>
+            <artifactId>gateway4j-spring-webflux-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.asialjim.gateway4j</groupId>
+            <artifactId>gateway4j-route-jdbccache4j</artifactId>
+        </dependency>
+    </dependencies>
+</project>

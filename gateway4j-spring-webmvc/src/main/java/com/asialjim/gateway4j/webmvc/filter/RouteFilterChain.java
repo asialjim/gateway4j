@@ -95,6 +95,21 @@ public final class RouteFilterChain {
             ProxyExchange.Request proxyRequest = proxy.request(request)
                     .method(request.method())
                     .uri(target)
+                    /*
+                     * 捕获上游响应的 Content-Type。
+                     *
+                     * ProxyExchange 写响应时不透传上游头到 HttpServletResponse，
+                     * 所以响应加密过滤器只能从这里拿类型。
+                     *
+                     * 捕获时机在 exchange() 内部、写响应之前——正好够。
+                     */
+                    .responseConsumer((response, serverResponse) -> {
+                        var headers = response.getHeaders();
+                        if (headers.getContentType() != null)
+                            request.servletRequest().setAttribute(
+                                    RouteResponseEncryptFilter.CONTENT_TYPE_ATTRIBUTE,
+                                    headers.getContentType().toString());
+                    })
                     .build();
 
             return proxy.exchange(proxyRequest);

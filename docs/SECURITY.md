@@ -61,6 +61,25 @@ class Web4jAuthenticatorBridge implements Authenticator {
 
 ## 硬约束一：身份头必须先删再写
 
+### 头列表来自配置，不是硬编码
+
+要抹哪些头由 `gateway.identity.headers` 决定，**两套栈共用同一份配置**：
+
+```yaml
+gateway:
+  identity:
+    headers:
+      - x-user-id
+      - x-session-id
+      - x-timestamp
+      - x-nonce
+      - x-sign
+```
+
+**这个列表必须覆盖下游会读的所有身份头**——漏一个就是一个伪造入口。网关自己不知道下游读哪些头，所以这件事只能由使用方保证。
+
+实现上，WebMVC 的 `AnnoFilter` / `AuthFilter` 和 WebFlux 的 `Gateway4jAnno` / `Gateway4jAuth` 都从这个配置读同一个列表。
+
 ```java
 class DefaultIdentityInjector implements IdentityInjector {
 
@@ -68,8 +87,8 @@ class DefaultIdentityInjector implements IdentityInjector {
     public Map<String, String> inject(Principal p) {
         Map<String, String> headers = new LinkedHashMap<>();
 
-        // ① 先抹掉客户端可能伪造的身份头
-        for (String h : GATEWAY_IDENTITY_HEADERS)
+        // ① 先抹掉客户端可能伪造的身份头（列表来自 gateway.identity.headers）
+        for (String h : this.identityHeaders)
             headers.put(h, null);            // null = 让调用方删除该头
 
         // ② 再写入网关签过名的身份
@@ -280,12 +299,12 @@ AuthFilter       ← 先确认身份
 
 ```java
 ```java
-// WebMVC
+// WebMVC —— identityHeaders 来自配置 gateway.identity.headers
 HandlerFilterFunction<ServerResponse, ServerResponse> annoFilter =
         (request, next) -> {
             // 关键：抹掉客户端可能伪造的身份头，但不写入新的
             ServerRequest stripped = ServerRequest.from(request)
-                    .headers(h -> GATEWAY_IDENTITY_HEADERS.forEach(h::remove))
+                    .headers(h -> identityHeaders.forEach(h::remove))
                     .build();
             return next.handle(stripped);
         };
@@ -293,7 +312,7 @@ HandlerFilterFunction<ServerResponse, ServerResponse> annoFilter =
 // WebFlux
 GatewayFilter annoFilter = (exchange, chain) -> {
     ServerHttpRequest stripped = exchange.getRequest().mutate()
-            .headers(h -> GATEWAY_IDENTITY_HEADERS.forEach(h::remove))
+            .headers(h -> identityHeaders.forEach(h::remove))
             .build();
     return chain.filter(exchange.mutate().request(stripped).build());
 };

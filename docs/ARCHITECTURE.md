@@ -337,6 +337,58 @@ public class RouteLoader {
 
 如果用全局过滤器 + 内部判断，每条路由都要查一次"我该不该认证"，且行为散落在代码里。
 
+## WebFlux 栈的启动顺序陷阱
+
+WebMVC 栈是**拉模型**：`RouterFunction.route()` 每次请求都读 `loader.current()`，路由加载器什么时候启动都行。
+
+WebFlux 栈是**推模型**：`RouteDefinitionRepository.getRouteDefinitions()` 只在 SCC 重建路由表时被调。所以快照变了要发事件通知。
+
+第一次实现时把 `loader.start()` 写在 `@Bean` 方法里，直接启动失败：
+
+```text
+UnsatisfiedDependencyException: Error creating bean 'snapshotRouteDefinitionRepository'
+  → 'webfluxRouteLoader': Requested bean is currently in creation:
+    Is there an unresolvable circular reference?
+```
+
+链条是：
+
+```text
+webfluxRouteLoader (@Bean 方法执行中)
+  → loader.start()              同步加载路由
+  → 发布 RefreshRoutesEvent
+  → CachingRouteLocator 响应，去取路由
+  → RouteDefinitionRepository
+  → 依赖 webfluxRouteLoader（正在创建！）
+```
+
+**修法：`@Bean` 里只构造不启动，改用 `SmartLifecycle`**
+
+```java
+@Bean
+public RouteLoader webfluxRouteLoader(...) {
+    RouteLoader loader = new RouteLoader(...);
+    loader.addListener(snapshot -> refresh(publisher, snapshot));
+    // 不调 start()
+    return loader;
+}
+
+@Bean
+public SmartLifecycle routeLoaderLifecycle(RouteLoader loader) {
+    return new SmartLifecycle() {
+        public void start() {
+            loader.start();     // ← 所有单例创建完之后才跑
+            this.running = true;
+        }
+        // ...
+    };
+}
+```
+
+`SmartLifecycle.start()` 在容器刷新末尾调用，那时 `routeLoader` 已注册完成，刷新事件的连锁依赖不会再撞上循环。
+
+**这不是"绕过去"，而是正确的时机**：路由加载需要整个容器就绪——SCC 的 `CachingRouteLocator`、`GatewayFilterFactory` 都得在。硬要在 `@Bean` 阶段完成，就是跟框架的生命周期对着干。
+
 ## 模块职责速查
 
 | 模块 | 该放什么 | 不该放什么 |

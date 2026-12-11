@@ -94,7 +94,7 @@ trace               链路追踪 → 生成或透传 traceId
 | `auth: true` | `authFilter` 用户认证 + 身份注入 |
 | `auth: false` | `annoFilter` 抹掉伪造的身份头 |
 | `requestDecrypt: true` | `decryptFilter` 请求体解密 |
-| `responseEncrypt: true` | `encryptFilter` 响应体加密 |
+| `responseEncrypt: true` | WebMVC 用 Servlet Filter，WebFlux 用 `Gateway4jEncrypt`（见下文「响应加密」） |
 
 ### 完整顺序及其理由
 
@@ -104,8 +104,11 @@ globalException     最外层，任何异常都能兜住
     anno/auth       认证在解密之前 —— 先确认身份，再处理内容
       decrypt       解密在认证之后 —— 未认证的请求不该消耗解密算力
         proxy       构造代理请求（含 stripParts 路径截断）→ 上游服务
-        encrypt     响应侧
 ```
+
+**响应加密不在这条链里**（WebMVC 栈）。原因见下文「响应加密：为什么它是个例外」。
+
+`HandlerFilterFunction` 拿到的 `ServerResponse` 没有 body getter——body 在 handler 执行完后才由框架写出，链上的过滤器改不了内容。所以响应加密必须换一层实现。
 
 **`auth` 必须在 `decrypt` 之前**。反过来的后果：任何人发个畸形加密包过来，网关先花 CPU 解密，再发现没认证——这是不需要任何凭证的 DoS 面。
 
@@ -123,25 +126,38 @@ public interface HandlerFilterFunction<T extends ServerResponse, R extends Serve
 ```java
 HandlerFunction<ServerResponse> weave(RouteSpec spec, ProxyExchange proxy) {
 
-    // 最内层：转发
-    HandlerFunction<ServerResponse> handler =
-            request -> proxy.exchange(buildProxyRequest(spec, request));
+    // 最内层：转发到上游
+    HandlerFunction<ServerResponse> handler = request -> proxy.exchange(
+            proxy.request(request)
+                 .method(request.method())
+                 .uri(TargetUriBuilder.build(spec, request.path(), request.uri().getQuery()))
+                 .build());
 
-    // 后加的在外层，所以倒序套
-    if (spec.responseEncrypt())
-        handler = handler.filter(encryptFilter);
+    // 后加的在外层，所以倒序套。HandlerFunction 本身没有 filter() 方法
+    //（那是 RouterFunction 的），只能手动包 lambda。
     if (spec.requestDecrypt())
-        handler = handler.filter(decryptFilter);
+        handler = wrap(new RequestDecryptFilter(decryptors), handler);
 
-    handler = handler.filter(spec.auth() ? authFilter : annoFilter);
-    handler = handler.filter(traceFilter);
-    handler = handler.filter(globalExceptionFilter);
+    handler = wrap(spec.auth()
+            ? new AuthFilter(authenticator, identityInjector)
+            : new AnnoFilter(identityHeaders), handler);
+
+    handler = wrap(new TraceFilter(), handler);
+    handler = wrap(new GlobalExceptionFilter(), handler);
 
     return handler;
 }
+
+private static HandlerFunction<ServerResponse> wrap(
+        HandlerFilterFunction<ServerResponse, ServerResponse> filter,
+        HandlerFunction<ServerResponse> next) {
+    return request -> filter.filter(request, next);
+}
 ```
 
-**`HandlerFunction.filter(...)`** 是 Spring MVC 的标准方法，返回一个新的 `HandlerFunction`——外层包装内层。
+**注意 `wrap` 这个私有方法**：`RouterFunction` 有 `filter(...)`，`HandlerFunction` **没有**。写成 `handler.filter(...)` 编译不过——这是踩过的坑。
+
+响应加密不在这段代码里，原因见下文。
 
 ### WebFlux 版：`GatewayFilter`
 
@@ -153,39 +169,167 @@ public interface GatewayFilter extends ShortcutConfigurable {
 
 **链式**——调 `chain.filter(exchange)` 就是"交给下一个"。
 
+**但 WebFlux 栈里没有 `weave` 方法**。原因是 SCC 的路由模型不同：
+
+`RouteDefinition` 里存的是 `FilterDefinition`——**只有名字和参数**，真正的 `GatewayFilter` 由 `GatewayFilterFactory` 在重建路由表时按名字创建。
+
+所以这里写的是名字，不是实例：
+
 ```java
-List<GatewayFilter> weave(RouteSpec spec) {
-    List<GatewayFilter> chain = new ArrayList<>();
+private RouteDefinition convert(RouteSpec spec) {
+    RouteDefinition definition = new RouteDefinition();
+    definition.setId(spec.name());
+    definition.setUri(URI.create(spec.resolvedService()));
 
-    chain.add(globalExceptionFilter);
-    chain.add(traceFilter);
-    chain.add(spec.auth() ? authFilter : annoFilter);
+    PredicateDefinition predicate = new PredicateDefinition();
+    predicate.setName("Path");
+    predicate.addArg("pattern", spec.path());
+    definition.setPredicates(List.of(predicate));
+
+    List<FilterDefinition> filters = new ArrayList<>();
+
+    // 顺序即声明顺序 —— 与本文件开头的顺序图一致
+    filters.add(named(spec.auth() ? "Gateway4jAuth" : "Gateway4jAnno"));
+
     if (spec.requestDecrypt())
-        chain.add(decryptFilter);
-    // 路径截断通过 StripPrefix GatewayFilter 实现
-    if (spec.stripParts() > 0)
-        chain.add(stripPrefixFilter(spec.stripParts()));
-    if (spec.responseEncrypt())
-        chain.add(encryptFilter);
+        filters.add(named("Gateway4jDecrypt"));
 
-    return chain;
+    if (spec.stripParts() > 0) {
+        FilterDefinition strip = named("StripPrefix");
+        strip.addArg("parts", String.valueOf(spec.stripParts()));
+        filters.add(strip);
+    }
+
+    if (spec.responseEncrypt())
+        filters.add(named("Gateway4jEncrypt"));
+
+    definition.setFilters(filters);
+    return definition;
 }
 ```
 
-**注意 WebFlux 版的 `StripPrefix` 是个真过滤器**——因为它操作的是 `ServerWebExchange` 里的请求路径，改起来比 MVC 版重。这也是两套实现的一个实际差异。
+**注意 WebFlux 版的 `StripPrefix` 是个真过滤器**——因为它操作的是 `ServerWebExchange` 里的请求路径。WebMVC 版则在构造代理请求时改 URL，不占一层。这是两套实现的实际差异。
+
+**还有一点**：自定义的 `Gateway4jAuth` / `Gateway4jAnno` / `Gateway4jDecrypt` / `Gateway4jEncrypt` 四个 factory **必须由自动配置用 `@Bean` 注册**，不能标 `@Component`。使用方的 `@SpringBootApplication` 只扫自己的包，扫不到库里的类——实测会报：
+
+```text
+Unable to find GatewayFilterFactory with name Gateway4jAnno
+```
+
+这是库的通用原则：**库里任何要被容器发现的 Bean 都必须显式装配**。
 
 ### 两套的对应关系
 
-| 顺序 | WebMVC | WebFlux |
+| 能力 | WebMVC | WebFlux |
 |---|---|---|
-| 1 | `globalExceptionFilter`（`HandlerFilterFunction`） | `GlobalExceptionFilter`（`GatewayFilter`） |
-| 2 | `traceFilter` | `TraceFilter` |
-| 3 | `authFilter` / `annoFilter` | `AuthFilter` / `AnnoFilter` |
-| 4 | `decryptFilter` | `DecryptFilter` |
-| 5 | 路径截断在 `buildProxyRequest` 里 | `StripPrefix` 过滤器 |
-| 6 | `encryptFilter`（响应侧） | `EncryptFilter`（响应侧） |
+| 异常兜底 | `GlobalExceptionFilter`（`HandlerFilterFunction`） | 由 SCC 的 `ErrorWebExceptionHandler` 承担 |
+| trace | `TraceFilter`（`HandlerFilterFunction`） | 未实现（可用 SCC 全局过滤器补） |
+| 认证 | `AuthFilter` | `Gateway4jAuth` factory |
+| 匿名抹头 | `AnnoFilter` | `Gateway4jAnno` factory |
+| 请求解密 | `RequestDecryptFilter` | `Gateway4jDecrypt` factory |
+| 路径截断 | 在 `TargetUriBuilder` 里改 URL，不占一层 | `StripPrefix` factory |
+| 响应加密 | `RouteResponseEncryptFilter`（**Servlet Filter**） | `Gateway4jEncrypt` factory（**order = -2**） |
 
-**语义完全一致，实现各自贴合框架。**
+**语义一致，实现各自贴合框架**——但两个例外下面单独说。
+
+### 响应加密：为什么它在两条链之外
+
+这是整个网关里唯一"不能用同一套办法做"的能力。
+
+#### WebMVC：`ResponseBodyAdvice` 和 `HandlerFilterFunction` 都不行
+
+**试过 `ResponseBodyAdvice`，`beforeBodyWrite` 一次都没被调用。**
+
+原因：`ProxyExchange.exchange(...)` 返回的 `ServerResponse` **直接写响应，不经过 `HttpMessageConverter`**——而 `ResponseBodyAdvice` 只挂在消息转换器链上。这个方案对普通 Controller 有效，对网关转发无效。
+
+**`HandlerFilterFunction` 也不行**：Spring 7 的 `ServerResponse` 没有 body getter，body 在 handler 执行完后才写出。
+
+**实际用的是 Servlet Filter + `ContentCachingResponseWrapper`**：
+
+```text
+Servlet Filter 进来
+  → 包一层 ContentCachingResponseWrapper（把写出的内容缓存在内存）
+  → chain.doFilter（DispatcherServlet → DynamicRouteFunction → 转发上游）
+  → 回来后：
+      读 request attribute 拿到 RouteSpec
+      要加密 → 读缓存的 body → 加密 → 直接写原始 response
+      不加密 → copyBodyToResponse 原样吐出
+```
+
+#### 但 `ProxyExchange` 不透传上游响应头
+
+诊断输出：
+
+```text
+path=/enc/get  contentType=null  status=200  bodyLen=287  headers=[]
+```
+
+**body 进去了（287 字节），但 header 一个都没有。** `ProxyExchange.exchange()` 只把 body 写进 `HttpServletResponse`，不复制上游头。
+
+拿不到 `Content-Type` 就无法判断"哪个加密器支持这个类型"，只能跳过。
+
+**解法是用 `RequestBuilder.responseConsumer` 钩子先捕获**：
+
+```java
+ProxyExchange.Request proxyRequest = proxy.request(request)
+        .method(request.method())
+        .uri(target)
+        .responseConsumer((response, serverResponse) -> {
+            var headers = response.getHeaders();
+            if (headers.getContentType() != null)
+                request.servletRequest().setAttribute(
+                        RouteResponseEncryptFilter.CONTENT_TYPE_ATTRIBUTE,
+                        headers.getContentType().toString());
+        })
+        .build();
+```
+
+`ProxyExchange.Response extends HttpMessage`，所以有 `getHeaders()`。捕获时机在 `exchange()` 内部、写响应之前——正好够。
+
+Filter 里优先读这个 attribute，`cached.getContentType()` 只作兜底。
+
+**还有一条传递链**：`HandlerFilterFunction` 知道 `RouteSpec` 但看不到 body，Servlet Filter 看得到 body 但不知道走的是哪条路由。两者的桥是 request attribute：
+
+```java
+// DynamicRouteFunction 匹配成功时写入
+request.servletRequest().setAttribute(MatchedRouteHolder.ATTRIBUTE, spec);
+
+// RouteResponseEncryptFilter 读取
+RouteSpec spec = MatchedRouteHolder.get(request);
+```
+
+用 request attribute 而不是 `ThreadLocal`：虚拟线程下 ThreadLocal 不会串，但 Spring MVC 可能切到异步处理，执行线程不保证相同。attribute 是"跟着请求走"的。
+
+#### WebFlux：order 必须小于 -1
+
+`NettyWriteResponseFilter` 的 order 是 **-1**，负责把上游响应写回客户端。如果加密 filter 用默认 order **0**，它就排在内层——那时 Netty 已经拿着**原始** response 了，`ServerHttpResponseDecorator` 根本不生效。
+
+实测 `writeWith` **一次都没进**。
+
+```java
+private static final int ORDER = -2;
+
+return new OrderedGatewayFilter((exchange, chain) -> {
+    ServerHttpResponse decorated = new ServerHttpResponseDecorator(exchange.getResponse()) { ... };
+    return chain.filter(exchange.mutate().response(decorated).build());
+}, ORDER);
+```
+
+**还要覆盖 `writeAndFlushWith`**。`NettyWriteResponseFilter` 根据上游是否 flush 走不同方法：
+
+```java
+@Override
+public Mono<Void> writeAndFlushWith(Publisher<? extends Publisher<? extends DataBuffer>> body) {
+    // 双层 Publisher 摊平再走统一逻辑
+    return writeWith(Flux.from(body).flatMap(Flux::from));
+}
+```
+
+只覆盖 `writeWith` 会漏掉流式响应。
+
+### 代价
+
+**两套栈的响应加密都会把整个响应体读进内存**——不读空就没法加密。大文件下载这类场景应该关掉 `responseEncrypt`。
 
 ## 热更新语义
 
