@@ -21,7 +21,7 @@ public interface Authenticator {
 
 /** 主体 → 注入下游的可信身份头。 */
 public interface IdentityInjector {
-    Map<String, String> inject(Principal principal);
+    Map<String, String> inject(Principal principal, Credential credential);
 }
 
 /** 请求体解密 / 响应体加密。 */
@@ -58,6 +58,92 @@ class Web4jAuthenticatorBridge implements Authenticator {
 ```
 
 ---
+
+## 凭证来源：按路由配，不按全局配
+
+### 为什么不能全局配
+
+同一个网关往往同时服务多种客户端，各自的凭证习惯天然不同：
+
+```text
+/api/admin/**    后台管理系统   Cookie: X-SESSION-ID + X-CSRF-TOKEN
+                               （浏览器自动带，CSRF 走双提交）
+
+/api/rest/**     对外开放 API   Authorization: Bearer xxx
+                               （REST 惯例，curl / Postman 直接调）
+
+/api/app/**      移动端        x-app-token: xxx
+                               （App 自己管 Cookie，只用头）
+```
+
+全局配一项意味着上面三种只能有一种成立，剩下两种要么改前端、要么在网关前面再挂一层适配——两者都是在正确的地方做错误的事。
+
+### 配置形态
+
+```yaml
+gateway:
+  routes:
+    - name: admin
+      path: /api/admin/**
+      service: http://admin-svc
+      auth: true
+      credential:
+        type: COOKIE          # COOKIE | HEADER | BEARER
+        tokenKey: X-SESSION-ID
+        csrfKey: X-CSRF-TOKEN
+
+    - name: rest
+      path: /api/rest/**
+      service: http://rest-svc
+      auth: true
+      credential:
+        type: BEARER          # tokenKey 被忽略，位置固定是 Authorization
+
+    - name: app
+      path: /api/app/**
+      service: http://app-svc
+      auth: true
+      credential:
+        type: HEADER
+        tokenKey: x-app-token
+```
+
+不配 `credential` 时用默认值——`x-web4j-token` 请求头。
+
+### 三种类型的行为
+
+| Type | 从哪读 | tokenKey | 注意 |
+|---|---|---|---|
+| `COOKIE` | `request.cookies()` | 必填 | 浏览器自动带，**CSRF 是硬要求** |
+| `HEADER` | 请求头 | 必填 | App / 服务端调用的常见形态 |
+| `BEARER` | `Authorization: Bearer <token>` | 忽略 | 位置固定 |
+
+**`COOKIE` 方式下不会读请求头里的同名值。** 这是刻意的：Cookie 方式的 CSRF 防护依赖"浏览器会自动带 Cookie 但跨站读不到 Cookie"这个前提。允许退回头里读，等于把这个前提废掉。
+
+### 源与汇是两回事
+
+```text
+① 按路由选源        spec.credential() → COOKIE / HEADER / BEARER
+② 提取              从 Cookie / 头 / Authorization 读 token + csrf
+③ 验证              Authenticator.authenticate(credential)
+④ 统一注入          CredentialForwardingInjector 按 web4j.identity.* 写
+⑤ 下游              只面对一套头，不知道上游有几种客户端
+```
+
+**凭证的值始终不变**——网关是门，不是发证机关。把前端的 Cookie 里的 token 搬到下游的 `x-user-token` 头里，值是同一个。
+
+第 ⑤ 步是网关存在的理由：把"多种客户端"的差异挡在外面。
+
+### 配错的后果
+
+`credential.type` 配了不认识的值，**yaml 解析期直接抛异常**：
+
+```java
+throw new IllegalArgumentException(
+        "未知的 credential.type: " + this.type + "（可选 COOKIE / HEADER / BEARER）");
+```
+
+不静默退回默认。凭证来源配错是安全问题——用户以为 `/api/admin/**` 在验 Cookie，实际退化成了别的，不会有人发现。
 
 ## 硬约束一：身份头必须先删再写
 

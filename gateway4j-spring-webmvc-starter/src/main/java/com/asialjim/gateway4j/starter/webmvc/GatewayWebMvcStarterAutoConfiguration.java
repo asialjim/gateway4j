@@ -19,8 +19,10 @@ import com.asialjim.gateway4j.route.RouteSource;
 import com.asialjim.gateway4j.route.RouteSourceConflictChecker;
 import com.asialjim.gateway4j.route.StackConflictFailure;
 import com.asialjim.gateway4j.security.Authenticator;
+import com.asialjim.gateway4j.security.CredentialForwardingInjector;
 import com.asialjim.gateway4j.security.IdentityInjector;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -108,19 +110,32 @@ public class GatewayWebMvcStarterAutoConfiguration {
     }
 
     /**
-     * 缺省身份注入器 —— 只抹掉客户端伪造的身份头，不写入新的。
+     * 缺省身份注入器 —— 把凭证原样搬到下游约定的位置。
      *
-     * <p>没配 {@link IdentityInjector} 时，{@code auth: true} 的路由无法注入身份，
-     * 但至少保证客户端伪造的 {@code x-user-id} 会被抹掉。
+     * <h2>为什么不再是 "只抹不写"</h2>
      *
-     * <p>这是"安全失败"：下游拿不到身份（可能报 401 或 403），但不会拿到假身份。
+     * <p>原来这里注册的是 {@code IdentityInjector.eraseOnly(...)}：没配注入器时
+     * 只删掉客户端伪造的身份头、不写新的。那是"安全失败"——下游拿不到身份，
+     * 但也不会拿到假身份。
+     *
+     * <p>现在 {@link CredentialForwardingInjector} 提供了真正可用的默认行为：
+     * 把网关已经验证过的凭证和主体标识，按 {@code web4j.identity.*} 写到下游。
+     * 这比"什么都不写"更符合使用方预期——他们已经配了 {@code Authenticator}
+     * 让网关认得出人，不该还要再配一个注入器才能把这个人传给下游。
+     *
+     * <p>硬编码的头列表也一并消失：要抹哪些头由 {@code web4j.identity.*} 决定，
+     * 与 WebMVC / WebFlux 两侧的实际写入保持一致。
      */
     @Bean
     @ConditionalOnMissingBean
-    public IdentityInjector eraseOnlyIdentityInjector() {
-        log.warn("[gateway-starter]-装配-未提供 IdentityInjector，只抹身份头不注入。"
-                + "下游将拿不到身份信息。");
-        return IdentityInjector.eraseOnly(List.of(
-                "x-user-id", "x-session-id", "x-timestamp", "x-nonce", "x-sign"));
+    public IdentityInjector credentialForwardingInjector(
+            ObjectProvider<com.asialjim.web4j.Web4jProperties> web4jProperties) {
+
+        com.asialjim.web4j.Web4jProperties w4 =
+                web4jProperties.getIfAvailable(com.asialjim.web4j.Web4jProperties::new);
+        com.asialjim.web4j.Web4jProperties.Identity id = w4.getIdentity();
+
+        return new CredentialForwardingInjector(
+                id.getTokenKey(), id.getCsrfKey(), id.getUserId(), id.getSessionId(), id.all());
     }
 }

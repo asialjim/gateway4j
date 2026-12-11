@@ -19,8 +19,10 @@ import com.asialjim.gateway4j.route.RouteSource;
 import com.asialjim.gateway4j.route.RouteSourceConflictChecker;
 import com.asialjim.gateway4j.route.StackConflictFailure;
 import com.asialjim.gateway4j.security.Authenticator;
+import com.asialjim.gateway4j.security.CredentialForwardingInjector;
 import com.asialjim.gateway4j.security.IdentityInjector;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -72,12 +74,23 @@ public class GatewayWebFluxStarterAutoConfiguration {
         return credential -> Optional.empty();
     }
 
-    /** 缺省身份注入器 —— 只抹不写 */
+    /**
+     * 缺省身份注入器 —— 把凭证原样搬到下游约定的位置。
+     *
+     * <p>与 WebMVC 版同一个实现。原来是"只抹不写"的安全失败，现在有了真正可用的
+     * 默认行为：使用方已经配了 {@code Authenticator} 让网关认得出人，
+     * 不该再要求配一个注入器才能把这个人传给下游。
+     */
     @Bean
     @ConditionalOnMissingBean
-    public IdentityInjector eraseOnlyIdentityInjector() {
-        log.warn("[gateway-starter]-装配-未提供 IdentityInjector，只抹身份头不注入。");
-        return IdentityInjector.eraseOnly(List.of(
-                "x-user-id", "x-session-id", "x-timestamp", "x-nonce", "x-sign"));
+    public IdentityInjector credentialForwardingInjector(
+            ObjectProvider<com.asialjim.web4j.Web4jProperties> web4jProperties) {
+
+        com.asialjim.web4j.Web4jProperties w4 =
+                web4jProperties.getIfAvailable(com.asialjim.web4j.Web4jProperties::new);
+        com.asialjim.web4j.Web4jProperties.Identity id = w4.getIdentity();
+
+        return new CredentialForwardingInjector(
+                id.getTokenKey(), id.getCsrfKey(), id.getUserId(), id.getSessionId(), id.all());
     }
 }

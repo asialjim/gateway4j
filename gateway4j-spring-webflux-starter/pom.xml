@@ -42,5 +42,20 @@
             <version>${lombok.version}</version>
             <scope>provided</scope>
         </dependency>
+        <!--
+          ApplicationContextRunner 返回 AssertableApplicationContext，
+          那个类型继承自 AssertJ 的 AssertProvider —— 缺这个 jar 编译不过。
+        -->
+        <dependency>
+            <groupId>org.assertj</groupId>
+            <artifactId>assertj-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- ApplicationContextRunner -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-test-autoconfigure</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 </project>

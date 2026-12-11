@@ -33,6 +33,7 @@ public record RouteSpec(
 | `auth` | `true` → 走 `AuthFilter`；`false` → 走 `AnnoFilter`（只打日志） | `false` |
 | `requestDecrypt` | `true` → 请求体交给 `RequestDecryptor` | `false` |
 | `responseEncrypt` | `true` → 响应体交给 `ResponseEncryptor` | `false` |
+| `credential` | 这条路由从哪读凭证（Cookie / 头 / Bearer） | `x-web4j-token` 请求头 |
 | `fallback` | 转发失败时是否有兜底响应 | `false` |
 | `order` | 路由匹配优先级，小的先匹配 | `0` |
 | `desc` | 备注，只用于日志和路由表打印 | `""` |
@@ -95,6 +96,36 @@ trace               链路追踪 → 生成或透传 traceId
 | `auth: false` | `annoFilter` 抹掉伪造的身份头 |
 | `requestDecrypt: true` | `decryptFilter` 请求体解密 |
 | `responseEncrypt: true` | WebMVC 用 Servlet Filter，WebFlux 用 `Gateway4jEncrypt`（见下文「响应加密」） |
+
+### 凭证来源按路由配
+
+`credential` 决定 `authFilter` 从哪读凭证——各条路由可以完全不同：
+
+```yaml
+gateway:
+  routes:
+    - name: admin
+      path: /api/admin/**
+      credential:
+        type: COOKIE
+        tokenKey: X-SESSION-ID
+        csrfKey: X-CSRF-TOKEN
+
+    - name: rest
+      path: /api/rest/**
+      credential:
+        type: BEARER
+
+    - name: app
+      path: /api/app/**
+      credential:
+        type: HEADER
+        tokenKey: x-app-token
+```
+
+**读出来之后往哪写，是全局统一的**（`web4j.identity.*`）——下游只认一套头。
+
+详见 [SECURITY.md](SECURITY.md#凭证来源按路由配不按全局配)。
 
 ### 完整顺序及其理由
 
