@@ -84,6 +84,7 @@
         <standard4j.version>1.0.0-SNAPSHOT</standard4j.version>
         <util4j.version>1.0.0-SNAPSHOT</util4j.version>
         <cache4j.version>1.0.0-SNAPSHOT</cache4j.version>
+        <web4j.version>1.0.0-SNAPSHOT</web4j.version>
 
         <!--
           Spring Cloud 2026.0.0 对应 Spring Boot 4.2.0 + Spring Cloud Gateway 5.1.0。
@@ -126,6 +127,11 @@
                 <groupId>com.asialjim</groupId>
                 <artifactId>standard4j</artifactId>
                 <version>${standard4j.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.asialjim.web4j</groupId>
+                <artifactId>web4j-core</artifactId>
+                <version>${web4j.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.asialjim.util4j</groupId>

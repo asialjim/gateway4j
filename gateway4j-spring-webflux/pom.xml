@@ -31,6 +31,13 @@
     <description>Spring Cloud Gateway WebFlux 适配：RouteDefinitionRepository + GatewayFilter</description>
 
     <dependencies>
+
+        <!-- 下游身份头的配置来源（Web4jProperties.Identity） -->
+        <dependency>
+            <groupId>com.asialjim.web4j</groupId>
+            <artifactId>web4j-core</artifactId>
+        </dependency>
+
         <dependency>
             <groupId>com.asialjim.gateway4j</groupId>
             <artifactId>gateway4j-core</artifactId>
@@ -52,6 +59,12 @@
             <artifactId>lombok</artifactId>
             <version>${lombok.version}</version>
             <scope>provided</scope>
+        </dependency>
+        <!-- MockServerWebExchange / MockServerHttpRequest（错误响应格式测试用） -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-test</artifactId>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 </project>

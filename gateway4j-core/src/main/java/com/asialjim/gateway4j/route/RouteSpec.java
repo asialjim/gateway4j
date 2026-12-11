@@ -48,8 +48,22 @@ public record RouteSpec(
         boolean responseEncrypt,
         boolean fallback,
         int order,
-        String desc
+        String desc,
+        CredentialSource credential
 ) {
+
+    /**
+     * 兼容构造器：不指定凭证来源时用默认值。
+     *
+     * <p>绝大多数路由用默认的 {@code x-web4j-token} 头就够了，
+     * 让它们每次都得写第 11 个参数只是噪音。
+     */
+    public RouteSpec(String name, String path, String service, int stripParts,
+                     boolean auth, boolean requestDecrypt, boolean responseEncrypt,
+                     boolean fallback, int order, String desc) {
+        this(name, path, service, stripParts, auth, requestDecrypt, responseEncrypt,
+                fallback, order, desc, CredentialSource.defaults());
+    }
 
     public RouteSpec {
         Objects.requireNonNull(name, "name 不能为空");
@@ -66,6 +80,7 @@ public record RouteSpec(
             throw new IllegalArgumentException("stripParts 不能为负: " + stripParts);
 
         desc = desc == null ? "" : desc;
+        credential = credential == null ? CredentialSource.defaults() : credential;
     }
 
     /**

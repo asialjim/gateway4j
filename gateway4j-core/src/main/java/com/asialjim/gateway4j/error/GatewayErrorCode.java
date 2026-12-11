@@ -38,6 +38,9 @@ public enum GatewayErrorCode implements ResCode {
     /** 路由表为空——很可能是配置错了，不是"故意没配" */
     ROUTE_EMPTY("GW.ROUTE.EMPTY", "路由表为空", 503),
 
+    /** 请求路径没有匹配的路由 —— 404 */
+    ROUTE_NOT_FOUND("GW.ROUTE.NOT.FOUND", "没有匹配的路由", 404),
+
     /** 同一个应用里引入了多个 RouteSource（介质 starter 互斥） */
     ROUTE_SOURCE_CONFLICT("GW.ROUTE.SOURCE.CONFLICT", "存在多个路由来源，只能引一个介质 starter", 500),
 

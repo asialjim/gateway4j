@@ -79,7 +79,7 @@ class PrincipalTest {
         IdentityInjector injector = IdentityInjector.eraseOnly(
                 java.util.List.of("x-user-id", "x-session-id"));
 
-        Map<String, String> headers = injector.inject(Principal.of("u", "s"));
+        Map<String, String> headers = injector.inject(Principal.of("u", "s"), Credential.ofToken("t"));
 
         assertEquals(2, headers.size());
         assertTrue(headers.keySet().contains("x-user-id"));

@@ -49,7 +49,6 @@ import java.util.List;
 public class GatewayWebMvcProperties {
 
     private Polling polling = new Polling();
-    private Identity identity = new Identity();
 
     @Data
     public static class Polling {
@@ -61,24 +60,5 @@ public class GatewayWebMvcProperties {
         public PollingPolicy toPolicy() {
             return new PollingPolicy(this.interval, this.jitterRatio, this.maxBackoff, this.failureAlarmAt);
         }
-    }
-
-    @Data
-    public static class Identity {
-        /**
-         * 需要抹掉并重新写入的身份头。
-         *
-         * <p>{@code auth: true} 的路由会先删这些头再写入网关签名后的值；
-         * {@code auth: false} 的路由只删不写。
-         *
-         * <p><b>这个列表必须覆盖下游所有会读的身份头</b>——漏一个就是一个伪造入口。
-         */
-        private List<String> headers = new ArrayList<>(List.of(
-                "x-user-id",
-                "x-session-id",
-                "x-timestamp",
-                "x-nonce",
-                "x-sign"
-        ));
     }
 }

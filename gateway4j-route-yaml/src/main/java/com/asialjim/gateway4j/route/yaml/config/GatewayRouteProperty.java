@@ -15,6 +15,7 @@
  */
 package com.asialjim.gateway4j.route.yaml.config;
 
+import com.asialjim.gateway4j.route.CredentialSource;
 import com.asialjim.gateway4j.route.RouteSpec;
 import lombok.Data;
 
@@ -69,10 +70,58 @@ public class GatewayRouteProperty {
      * @return 路由声明
      * @throws IllegalArgumentException 配置非法（由 {@link RouteSpec} 的构造器抛出）
      */
+    /**
+     * 这条路由从哪读凭证。
+     *
+     * <p>不配时用默认的 {@code x-web4j-token} 请求头。
+     */
+    private Credential credential;
+
+    /**
+     * 路由级凭证来源。
+     *
+     * <p>字段是可变 POJO（Spring 的 Binder 需要 setter），{@link #toSource()}
+     * 转成不可变的 {@link CredentialSource}。
+     */
+    @Data
+    public static class Credential {
+
+        /**
+         * {@code COOKIE} / {@code HEADER} / {@code BEARER}。
+         */
+        private String type;
+
+        private String tokenKey;
+
+        private String csrfKey;
+
+        public CredentialSource toSource() {
+            if (this.type == null || this.type.isBlank())
+                return CredentialSource.defaults();
+
+            CredentialSource.Type t;
+            try {
+                t = CredentialSource.Type.valueOf(this.type.trim().toUpperCase());
+            } catch (IllegalArgumentException e) {
+                /*
+                 * 配了不认识的值 —— 直接抛，不要静默退回默认。
+                 *
+                 * 凭证来源配错是安全问题：用户以为 /api/admin/** 在验 Cookie，
+                 * 实际退化成了别的，不会有人发现。
+                 */
+                throw new IllegalArgumentException(
+                        "未知的 credential.type: " + this.type + "（可选 COOKIE / HEADER / BEARER）");
+            }
+
+            return new CredentialSource(t, this.tokenKey, this.csrfKey);
+        }
+    }
+
     public RouteSpec toSpec() {
         return new RouteSpec(
                 this.name, this.path, this.service,
                 this.stripParts, this.auth, this.requestDecrypt, this.responseEncrypt,
-                this.fallback, this.order, this.desc);
+                this.fallback, this.order, this.desc,
+                this.credential == null ? CredentialSource.defaults() : this.credential.toSource());
     }
 }

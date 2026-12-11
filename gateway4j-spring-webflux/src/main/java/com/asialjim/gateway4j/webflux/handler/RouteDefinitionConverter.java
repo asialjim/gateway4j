@@ -15,6 +15,7 @@
  */
 package com.asialjim.gateway4j.webflux.handler;
 
+import com.asialjim.gateway4j.route.CredentialSource;
 import com.asialjim.gateway4j.route.RouteSnapshot;
 import com.asialjim.gateway4j.route.RouteSpec;
 import lombok.extern.slf4j.Slf4j;
@@ -104,6 +105,22 @@ public class RouteDefinitionConverter {
         // 认证 / 匿名
         FilterDefinition auth = new FilterDefinition();
         auth.setName(spec.auth() ? AUTH_FILTER : ANNO_FILTER);
+
+        /*
+         * 凭证来源随路由走 —— 与 WebMVC 栈一致。
+         *
+         * FilterDefinition 只能传字符串，所以三个字段拆开传；
+         * factory 那边用 Config.toSource() 拼回 CredentialSource。
+         */
+        if (spec.auth() && spec.credential() != null) {
+            CredentialSource source = spec.credential();
+            auth.addArg("type", source.type().name());
+            if (source.tokenKey() != null)
+                auth.addArg("tokenKey", source.tokenKey());
+            if (source.csrfKey() != null)
+                auth.addArg("csrfKey", source.csrfKey());
+        }
+
         filters.add(auth);
 
         // 请求体解密

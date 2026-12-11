@@ -15,11 +15,13 @@
  */
 package com.asialjim.gateway4j.webmvc.filter;
 
+import com.asialjim.gateway4j.route.CredentialSource;
 import com.asialjim.gateway4j.security.Authenticator;
 import com.asialjim.gateway4j.security.Credential;
 import com.asialjim.gateway4j.security.IdentityInjector;
 import com.asialjim.gateway4j.security.Principal;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.NonNull;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.servlet.function.HandlerFilterFunction;
@@ -41,7 +43,15 @@ import java.util.Optional;
  *   ① 从请求提取凭证（Bearer / Cookie / 自定义头）
  *   ② Authenticator.authenticate(...) —— 验签在前，查介质在后
  *   ③ 认证失败 → 401
- *   ④ 认证通过 → IdentityInjector.inject(principal) → 应用到转发请求
+ *   ④ 认证通过 → IdentityInjector.inject(principal, credential) → 应用到转发请求
+ *
+ * <h2>凭证来源按路由配置</h2>
+ *
+ * <p>{@link CredentialSource} 来自 {@code RouteSpec}——{@code /api/admin/**} 从 Cookie 读、
+ * {@code /api/rest/**} 用 Bearer、{@code /api/app/**} 用自定义头，互不干扰。
+ *
+ * <p>读出来之后验证，验证通过再<b>统一</b>按 {@code web4j.identity.*} 往下游写——
+ * 下游只面对一种形态。
  * </pre>
  *
  * <h2>为什么先删再写</h2>
@@ -63,13 +73,21 @@ public final class AuthFilter implements HandlerFilterFunction<ServerResponse, S
     private final Authenticator authenticator;
     private final IdentityInjector identityInjector;
 
-    public AuthFilter(Authenticator authenticator, IdentityInjector identityInjector) {
+    /** 这条路由的凭证来源 —— 按路由配置，不是全局 */
+    private final CredentialSource source;
+
+    public AuthFilter(Authenticator authenticator,
+                      IdentityInjector identityInjector,
+                      CredentialSource source) {
         this.authenticator = Objects.requireNonNull(authenticator);
         this.identityInjector = Objects.requireNonNull(identityInjector);
+        this.source = source == null ? CredentialSource.defaults() : source;
     }
 
     @Override
-    public ServerResponse filter(ServerRequest request, HandlerFunction<ServerResponse> next) throws Exception {
+    @SuppressWarnings("NullableProblems")
+    public ServerResponse filter(@NonNull ServerRequest request,
+                                 @NonNull HandlerFunction<ServerResponse> next) throws Exception {
 
         Credential credential = extract(request);
 
@@ -93,7 +111,7 @@ public final class AuthFilter implements HandlerFilterFunction<ServerResponse, S
             log.debug("[gateway]-认证-成功 userid={} sessionId={} path={}",
                     p.effectiveSubject(), p.sessionId(), request.path());
 
-        return next.handle(inject(request, this.identityInjector.inject(p)));
+        return next.handle(inject(request, this.identityInjector.inject(p, credential)));
     }
 
     /**
@@ -103,20 +121,62 @@ public final class AuthFilter implements HandlerFilterFunction<ServerResponse, S
      * 两个都支持是为了兼容"前端主动设置 header"和"标准 Bearer"两种风格。
      */
     private Credential extract(ServerRequest request) {
-        String auth = request.headers().firstHeader(AUTHORIZATION);
+        return switch (this.source.type()) {
 
-        if (auth != null && auth.startsWith(BEARER_PREFIX))
-            return Credential.ofToken(auth.substring(BEARER_PREFIX.length()).trim(), csrfOf(request));
+            /*
+             * Authorization: Bearer <token>
+             * 位置固定，tokenKey 被忽略。
+             */
+            case BEARER -> {
+                String auth = request.headers().firstHeader(AUTHORIZATION);
 
-        String token = request.headers().firstHeader("x-web4j-token");
-        if (token != null && !token.isBlank())
-            return Credential.ofToken(token, csrfOf(request));
+                if (auth != null && auth.startsWith(BEARER_PREFIX))
+                    yield Credential.ofToken(
+                            auth.substring(BEARER_PREFIX.length()).trim(), csrfOf(request));
+                yield Credential.ofToken(null);
+            }
 
-        return Credential.ofToken(null);
+            /*
+             * Cookie —— 浏览器自动带，所以 CSRF 是硬要求。
+             */
+            case COOKIE -> {
+                var cookies = request.cookies();
+                var cookie = cookies.get(this.source.tokenKey());
+
+                if (cookie == null || cookie.isEmpty())
+                    yield Credential.ofToken(null);
+
+                yield Credential.ofToken(cookie.getFirst().getValue(), csrfOf(request));
+            }
+
+            /*
+             * 普通请求头。
+             */
+            case HEADER -> {
+                String token = request.headers().firstHeader(this.source.tokenKey());
+                if (token == null || token.isBlank())
+                    yield Credential.ofToken(null);
+                yield Credential.ofToken(token, csrfOf(request));
+            }
+        };
     }
 
+    /**
+     * 读 CSRF —— 两种来源都要看。
+     *
+     * <p>Cookie 方式的 CSRF 通常是"Cookie 里的值 + 请求头里的值必须相等"的双提交，
+     * 所以 Cookie 里也要取一次。
+     */
     private String csrfOf(ServerRequest request) {
-        return request.headers().firstHeader("x-web4j-csrf");
+        if (!this.source.requiresCsrf())
+            return null;
+
+        String fromHeader = request.headers().firstHeader(this.source.csrfKey());
+        if (fromHeader != null && !fromHeader.isBlank())
+            return fromHeader;
+
+        var cookie = request.cookies().get(this.source.csrfKey());
+        return cookie == null ? null : cookie.getFirst().getValue();
     }
 
     /**

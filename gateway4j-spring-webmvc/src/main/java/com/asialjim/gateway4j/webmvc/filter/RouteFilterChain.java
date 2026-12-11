@@ -16,7 +16,6 @@
 package com.asialjim.gateway4j.webmvc.filter;
 
 import com.asialjim.gateway4j.encrypt.RequestDecryptor;
-import com.asialjim.gateway4j.encrypt.ResponseEncryptor;
 import com.asialjim.gateway4j.route.RouteSpec;
 import com.asialjim.gateway4j.security.Authenticator;
 import com.asialjim.gateway4j.security.IdentityInjector;
@@ -42,8 +41,12 @@ import java.util.Objects;
  *       anno/auth       认证在解密之前 —— 先确认身份，再处理内容
  *         decrypt       解密在认证之后 —— 未认证的请求不该消耗解密算力
  *           proxy       构造代理请求（含 stripParts 路径截断）→ 上游服务
- *           encrypt     响应侧
  * </pre>
+ *
+ * <p><b>响应加密不在这条链上。</b> {@code HandlerFunction} 拿到的 {@code ServerResponse}
+ * 没有 body getter——body 在 handler 执行完后才由框架写出，链上的过滤器改不了内容。
+ * 真正的加密由 {@code RouteResponseEncryptFilter}（Servlet Filter +
+ * {@code ContentCachingResponseWrapper}）完成，见那个类的注释。
  *
  * <p><b>auth 必须在 decrypt 之前。</b> 反过来的后果：任何人发个畸形加密包过来，
  * 网关先花 CPU 解密，再发现没认证——这是不需要任何凭证的 DoS 面。
@@ -62,18 +65,15 @@ public final class RouteFilterChain {
     private final IdentityInjector identityInjector;
     private final List<String> identityHeaders;
     private final List<RequestDecryptor> decryptors;
-    private final List<ResponseEncryptor> encryptors;
 
     public RouteFilterChain(Authenticator authenticator,
                             IdentityInjector identityInjector,
                             List<String> identityHeaders,
-                            List<RequestDecryptor> decryptors,
-                            List<ResponseEncryptor> encryptors) {
+                            List<RequestDecryptor> decryptors) {
         this.authenticator = Objects.requireNonNull(authenticator, "authenticator 不能为空");
         this.identityInjector = Objects.requireNonNull(identityInjector, "identityInjector 不能为空");
         this.identityHeaders = List.copyOf(identityHeaders);
         this.decryptors = List.copyOf(decryptors);
-        this.encryptors = List.copyOf(encryptors);
     }
 
     /**
@@ -119,14 +119,16 @@ public final class RouteFilterChain {
         //
         // HandlerFunction 本身没有 filter() 方法（那是 RouterFunction 的），
         // 所以手动包一层 lambda：新 handler = 调用过滤器，过滤器的 next 是内层 handler。
-        if (spec.responseEncrypt() && !this.encryptors.isEmpty())
-            handler = wrap(new ResponseEncryptFilter(this.encryptors), handler);
-
         if (spec.requestDecrypt() && !this.decryptors.isEmpty())
             handler = wrap(new RequestDecryptFilter(this.decryptors), handler);
 
         if (spec.auth())
-            handler = wrap(new AuthFilter(this.authenticator, this.identityInjector), handler);
+            /*
+             * 凭证来源跟着路由走 —— spec.credential() 决定从 Cookie / 头 / Bearer 读。
+             * 读出来之后注入到哪，由 IdentityInjector 按 web4j.identity.* 统一决定。
+             */
+            handler = wrap(new AuthFilter(this.authenticator, this.identityInjector,
+                    spec.credential()), handler);
         else
             handler = wrap(new AnnoFilter(this.identityHeaders), handler);
 

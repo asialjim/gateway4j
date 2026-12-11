@@ -53,14 +53,31 @@
         </dependency>
 
         <!--
+          Spring 的 Binder 用 SnakeYAML 解析 .yml。
+
+          spring-boot 不像 spring-boot-starter 那样传递它，所以必须显式声明——
+          否则使用方引了 yaml starter 却报 "snakeyaml was not found on the classpath"。
+          实测踩过：只引 gateway4j-spring-cloud-starter-*-yaml 时启动失败。
+        -->
+        <dependency>
+            <groupId>org.yaml</groupId>
+            <artifactId>snakeyaml</artifactId>
+        </dependency>
+
+        <!--
           EnvironmentChangeEvent 在这个包里，不在 spring-context。
-          它由 spring-cloud-gateway 传递引入，所以声明 provided —— 运行时一定有，
-          但这个模块本身不强制依赖整个 Spring Cloud。
+
+          原来声明成 provided，理由是"由 spring-cloud-gateway 传递引入"——
+          实测不成立：只引 gateway4j-spring-cloud-starter-*-yaml 时，
+          spring-cloud-starter-gateway-server-webmvc 并不会把 spring-cloud-context
+          带进来，启动直接 NoClassDefFoundError。
+
+          这个类的 YamlRouteSource 在运行时真的用它（监听 EnvironmentChangeEvent
+          实现刷新），所以必须是 compile。
         -->
         <dependency>
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-context</artifactId>
-            <scope>provided</scope>
         </dependency>
 
         <dependency>

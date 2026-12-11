@@ -15,6 +15,7 @@
  */
 package com.asialjim.gateway4j.webflux.filter;
 
+import com.asialjim.gateway4j.route.CredentialSource;
 import com.asialjim.gateway4j.security.Authenticator;
 import com.asialjim.gateway4j.security.Credential;
 import com.asialjim.gateway4j.security.IdentityInjector;
@@ -68,9 +69,13 @@ public class Gateway4jAuthFilterFactory
 
     @Override
     public GatewayFilter apply(Config config) {
+
+        // 每条路由的 FilterDefinition 带着自己那套凭证来源
+        CredentialSource source = config.toSource();
+
         return (exchange, chain) -> {
 
-            Credential credential = extract(exchange.getRequest());
+            Credential credential = extract(exchange.getRequest(), source);
 
             if (!credential.hasToken())
                 return unauthorized(exchange, "未提供会话令牌");
@@ -90,7 +95,7 @@ public class Gateway4jAuthFilterFactory
                     .fromCallable(() -> this.authenticator.authenticate(credential))
                     .subscribeOn(Schedulers.boundedElastic())
                     .flatMap(principal -> principal
-                            .map(p -> chain.filter(inject(exchange, this.identityInjector.inject(p))))
+                            .map(p -> chain.filter(inject(exchange, this.identityInjector.inject(p, credential))))
                             .orElseGet(() -> unauthorized(exchange, "登录状态已失效，请重新登录")))
                     .onErrorResume(e -> {
                         log.warn("[gateway]-webflux-认证异常 path={}",
@@ -105,18 +110,47 @@ public class Gateway4jAuthFilterFactory
         return NAME;
     }
 
-    private Credential extract(ServerHttpRequest request) {
-        String auth = request.getHeaders().getFirst(AUTHORIZATION);
+    private Credential extract(ServerHttpRequest request, CredentialSource source) {
+        return switch (source.type()) {
 
-        if (auth != null && auth.startsWith(BEARER_PREFIX))
-            return Credential.ofToken(auth.substring(BEARER_PREFIX.length()).trim(),
-                    request.getHeaders().getFirst("x-web4j-csrf"));
+            case BEARER -> {
+                String auth = request.getHeaders().getFirst(AUTHORIZATION);
 
-        String token = request.getHeaders().getFirst("x-web4j-token");
-        if (token != null && !token.isBlank())
-            return Credential.ofToken(token, request.getHeaders().getFirst("x-web4j-csrf"));
+                if (auth != null && auth.startsWith(BEARER_PREFIX))
+                    yield Credential.ofToken(
+                            auth.substring(BEARER_PREFIX.length()).trim(), csrfOf(request, source));
+                yield Credential.ofToken(null);
+            }
 
-        return Credential.ofToken(null);
+            case COOKIE -> {
+                var cookie = request.getCookies().getFirst(source.tokenKey());
+
+                if (cookie == null || cookie.getValue().isBlank())
+                    yield Credential.ofToken(null);
+
+                yield Credential.ofToken(cookie.getValue(), csrfOf(request, source));
+            }
+
+            case HEADER -> {
+                String token = request.getHeaders().getFirst(source.tokenKey());
+                if (token == null || token.isBlank())
+                    yield Credential.ofToken(null);
+                yield Credential.ofToken(token, csrfOf(request, source));
+            }
+        };
+    }
+
+    /** 先看头，再看 Cookie —— 双提交场景两边都要能拿到 */
+    private static String csrfOf(ServerHttpRequest request, CredentialSource source) {
+        if (!source.requiresCsrf())
+            return null;
+
+        String fromHeader = request.getHeaders().getFirst(source.csrfKey());
+        if (fromHeader != null && !fromHeader.isBlank())
+            return fromHeader;
+
+        var cookie = request.getCookies().getFirst(source.csrfKey());
+        return cookie == null ? null : cookie.getValue();
     }
 
     private ServerWebExchange inject(ServerWebExchange exchange, Map<String, String> headers) {
@@ -167,6 +201,37 @@ public class Gateway4jAuthFilterFactory
     }
 
     /** 无参数过滤器 */
+    /**
+     * 路由级的凭证来源配置。
+     *
+     * <p>{@code FilterDefinition} 只能传字符串，所以这里用三个字段承载
+     * {@link CredentialSource}——不配时 {@link #toSource()} 回落到默认值。
+     */
+    @lombok.Data
     public static class Config {
+
+        /** {@code COOKIE} / {@code HEADER} / {@code BEARER} */
+        private String type;
+
+        private String tokenKey;
+
+        private String csrfKey;
+
+        public CredentialSource toSource() {
+            if (this.type == null || this.type.isBlank())
+                return CredentialSource.defaults();
+
+            CredentialSource.Type t;
+            try {
+                t = CredentialSource.Type.valueOf(this.type.trim().toUpperCase());
+            } catch (IllegalArgumentException e) {
+                // 配了个不认识的值 —— 退回默认，不因为一处笔误让整条路由不可用
+                return CredentialSource.defaults();
+            }
+
+            return new CredentialSource(t,
+                    this.tokenKey == null || this.tokenKey.isBlank() ? "x-web4j-token" : this.tokenKey,
+                    this.csrfKey == null || this.csrfKey.isBlank() ? "x-web4j-csrf" : this.csrfKey);
+        }
     }
 }

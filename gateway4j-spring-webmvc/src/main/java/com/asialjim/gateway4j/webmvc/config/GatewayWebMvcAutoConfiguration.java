@@ -21,10 +21,12 @@ import com.asialjim.gateway4j.route.RouteLoader;
 import com.asialjim.gateway4j.route.RouteSource;
 import com.asialjim.gateway4j.route.RouteSourceConflictChecker;
 import com.asialjim.gateway4j.security.Authenticator;
+import com.asialjim.gateway4j.security.CredentialForwardingInjector;
 import com.asialjim.gateway4j.security.IdentityInjector;
 import com.asialjim.gateway4j.webmvc.filter.RouteFilterChain;
 import com.asialjim.gateway4j.webmvc.filter.RouteResponseEncryptFilter;
 import com.asialjim.gateway4j.webmvc.handler.DynamicRouteFunction;
+import com.asialjim.web4j.Web4jProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -93,6 +95,26 @@ public class GatewayWebMvcAutoConfiguration {
     }
 
     /**
+     * 默认的身份注入器 —— 把凭证原样搬到下游约定的位置。
+     *
+     * <p>使用方可以自己提供 {@link IdentityInjector} Bean 覆盖它（比如要额外签一个
+     * 防篡改标记）。没提供时用这个：凭证值不变，只换位置。
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public IdentityInjector identityInjector(ObjectProvider<Web4jProperties> web4jProperties) {
+        Web4jProperties w4 = web4jProperties.getIfAvailable(Web4jProperties::new);
+        Web4jProperties.Identity id = w4.getIdentity();
+
+        return new CredentialForwardingInjector(
+                id.getTokenKey(),
+                id.getCsrfKey(),
+                id.getUserId(),
+                id.getSessionId(),
+                id.all());
+    }
+
+    /**
      * 过滤器编织器。
      *
      * <p>加解密器和身份注入器都是可选的——没配时对应层原样透传。
@@ -103,20 +125,39 @@ public class GatewayWebMvcAutoConfiguration {
                                              IdentityInjector identityInjector,
                                              GatewayWebMvcProperties properties,
                                              ObjectProvider<RequestDecryptor> decryptors,
-                                             ObjectProvider<ResponseEncryptor> encryptors) {
+                                             ObjectProvider<Web4jProperties> web4jProperties) {
         List<RequestDecryptor> ds = decryptors.orderedStream().toList();
-        List<ResponseEncryptor> es = encryptors.orderedStream().toList();
 
         if (log.isDebugEnabled())
-            log.debug("[gateway]-装配-过滤器链 decryptors={} encryptors={}",
-                    ds.size(), es.size());
+            log.debug("[gateway]-装配-过滤器链 decryptors={}", ds.size());
+
+        /*
+         * 这里不传 ResponseEncryptor —— 响应加密不在 HandlerFunction 链上，
+         * 由上方的 FilterRegistrationBean<RouteResponseEncryptFilter> 承担。
+         * 原因见 RouteFilterChain 的类注释。
+         */
+        /*
+         * 身份头来自 web4j 的配置，不是网关自己的。
+         *
+         * 理由：下游服务读哪个头当"当前用户"是使用方的既有约定，
+         * web4j 是这套约定的归属地——网关只是照着往下传。
+         * 两处各配一份必然会不一致。
+         *
+         * 用 ObjectProvider 而不是直接注入：使用方可能只引了 gateway4j 而没引
+         * web4j 的 starter。那种情况下 Web4jProperties Bean 不存在，
+         * 直接注入会让网关起不来——用默认值（与 LogCons 同名）即可。
+         */
+        Web4jProperties w4 = web4jProperties.getIfAvailable(Web4jProperties::new);
+
+        if (web4jProperties.getIfAvailable() == null)
+            log.debug("[gateway]-装配-未找到 Web4jProperties，身份头用默认值 {}",
+                    w4.getIdentity().all());
 
         return new RouteFilterChain(
                 authenticator,
                 identityInjector,
-                properties.getIdentity().getHeaders(),
-                ds,
-                es);
+                List.copyOf(w4.getIdentity().all()),
+                ds);
     }
 
     /**

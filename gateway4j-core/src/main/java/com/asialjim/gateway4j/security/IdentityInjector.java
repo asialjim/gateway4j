@@ -52,12 +52,13 @@ import java.util.Map;
 public interface IdentityInjector {
 
     /**
-     * 计算要注入的身份头。
+     * 计算要注入下游的身份头。
      *
-     * @param principal 已认证的主体
+     * @param principal  已认证的主体
+     * @param credential 认证用的原始凭证
      * @return 头名 → 值；值为 {@code null} 表示删除该头
      */
-    Map<String, String> inject(Principal principal);
+    Map<String, String> inject(Principal principal, Credential credential);
 
     /**
      * 匿名请求（{@code auth: false} 的路由）用的注入器：只删不写。
@@ -68,7 +69,7 @@ public interface IdentityInjector {
      * @return 全部为 {@code null} 值的 Map
      */
     static IdentityInjector eraseOnly(Iterable<String> identityHeaders) {
-        return principal -> {
+        return (principal, credential) -> {
             Map<String, String> result = new java.util.LinkedHashMap<>();
             for (String h : identityHeaders)
                 result.put(h, null);

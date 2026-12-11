@@ -31,6 +31,13 @@
     <description>Spring Cloud Gateway WebMVC 适配：DynamicRouteFunction + HandlerFilterFunction</description>
 
     <dependencies>
+
+        <!-- 下游身份头的配置来源（Web4jProperties.Identity） -->
+        <dependency>
+            <groupId>com.asialjim.web4j</groupId>
+            <artifactId>web4j-core</artifactId>
+        </dependency>
+
         <dependency>
             <groupId>com.asialjim.gateway4j</groupId>
             <artifactId>gateway4j-core</artifactId>

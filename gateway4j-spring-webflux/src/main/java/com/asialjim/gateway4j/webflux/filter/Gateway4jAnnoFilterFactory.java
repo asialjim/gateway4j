@@ -30,7 +30,7 @@ import java.util.List;
  *
  * <p><b>下游看到身份头，就一定是网关写的。</b>
  *
- * <p>要抹的头由 {@code gateway.identity.headers} 配置——与 WebMVC 版共用同一份配置，
+ * <p>要抹的头来自 {@code Web4jProperties.Identity}——与 WebMVC 版共用同一份配置，
  * 改一处两边都生效。
  *
  * @author Asial Jim
