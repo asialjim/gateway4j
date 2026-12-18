@@ -71,7 +71,7 @@ public class GatewayWebFluxStarterAutoConfiguration {
     @ConditionalOnMissingBean
     public Authenticator denyAllAuthenticator() {
         log.warn("[gateway-starter]-装配-未提供 Authenticator，所有需要认证的路由将返回 401。");
-        return credential -> Optional.empty();
+        return _ -> Optional.empty();
     }
 
     /**
